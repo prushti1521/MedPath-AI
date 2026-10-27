@@ -2,8 +2,17 @@ import fs from "fs";
 import path from "path";
 import multer from "multer";
 import { Router } from "express";
-import { query } from "../db/pool.js";
+import { query as dbQuery } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
+import { extractDocument } from "../documents/ocrClient.js";
+import { processReport, PROCESSING_STALE_MINUTES } from "../documents/processor.js";
+
+// Swappable in tests so ownership and processing logic run without a database or AI service.
+export const deps = { query: dbQuery, extract: extractDocument, afterExtract: null };
+const query = (...args) => deps.query(...args);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REPORT_COLUMNS = `id, user_id, original_name, file_mime_type, report_type, extracted_summary, uploaded_at,
+  processing_status, processing_error, page_count`;
 
 const router = Router();
 router.use(requireAuth);
@@ -18,12 +27,25 @@ async function ensureOriginalNameColumn() {
       await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS file_mime_type TEXT");
       await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS file_data BYTEA");
       await query("ALTER TABLE medical_reports ALTER COLUMN file_url DROP NOT NULL");
+      // Additive, nullable columns: existing rows and records are untouched.
+      await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS processing_status TEXT");
+      await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS processing_error TEXT");
+      await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS processing_started_at TIMESTAMPTZ");
+      await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS processed_at TIMESTAMPTZ");
+      await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS page_count INTEGER");
+      await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS extracted_pages JSONB");
+      await query("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS extraction_warnings JSONB");
     })().catch((error) => {
       originalNameMigration = null;
       throw error;
     });
   }
   await originalNameMigration;
+}
+
+function runProcessing(reportId, userId) {
+  return processReport({ reportId, userId }, { query, extract: (file) => deps.extract(file), afterExtract: deps.afterExtract })
+    .catch((error) => console.error(`Unexpected processing error for report ${reportId}:`, error.message));
 }
 
 const GEMINI_REPORT_MODELS = [...new Set([
@@ -95,7 +117,8 @@ async function extractReportSummary(file, reportType) {
 router.get("/", async (req, res) => {
   await ensureOriginalNameColumn();
   const result = await query(
-    `SELECT id, file_url, original_name, report_type, extracted_summary, uploaded_at
+    `SELECT id, file_url, original_name, report_type, extracted_summary, uploaded_at,
+            processing_status, processing_error, page_count
      FROM medical_reports
      WHERE user_id = $1
      ORDER BY uploaded_at DESC
@@ -125,11 +148,14 @@ router.post("/upload", upload.single("file"), async (req, res) => {
   const originalName = path.basename(req.file.originalname.replaceAll("\\", "/")) || "medical-report";
 
   const inserted = await query(
-    `INSERT INTO medical_reports (user_id, original_name, file_mime_type, file_data, report_type, extracted_summary)
-     VALUES ($1, $2, $3, $4, $5, NULL)
-     RETURNING id, user_id, original_name, file_mime_type, report_type, extracted_summary, uploaded_at`,
+    `INSERT INTO medical_reports (user_id, original_name, file_mime_type, file_data, report_type, extracted_summary, processing_status)
+     VALUES ($1, $2, $3, $4, $5, NULL, 'pending')
+     RETURNING ${REPORT_COLUMNS}`,
     [req.user.id, originalName, req.file.mimetype, req.file.buffer, reportType || null]
   );
+
+  // OCR runs in the background so the upload responds immediately; clients poll /:id/status.
+  void runProcessing(inserted.rows[0].id, req.user.id);
 
   let extractedSummary = null;
   try {
@@ -144,13 +170,73 @@ router.post("/upload", upload.single("file"), async (req, res) => {
       `UPDATE medical_reports
        SET extracted_summary = $1
        WHERE id = $2 AND user_id = $3
-       RETURNING id, user_id, original_name, file_mime_type, report_type, extracted_summary, uploaded_at`,
+       RETURNING ${REPORT_COLUMNS}`,
       [JSON.stringify(extractedSummary), report.id, req.user.id]
     );
     report = updated.rows[0];
   }
 
   res.status(201).json({ report, uploadedFile: { originalName, reportType, extractedSummary } });
+});
+
+function isStale(row) {
+  return row.processing_status === "processing" && row.processing_started_at
+    && Date.now() - new Date(row.processing_started_at).getTime() > PROCESSING_STALE_MINUTES * 60 * 1000;
+}
+
+function statusPayload(row) {
+  const stale = isStale(row);
+  return {
+    id: row.id,
+    status: stale ? "failed" : row.processing_status || "not_processed",
+    error: stale ? "Processing did not finish. Try again." : row.processing_error || null,
+    pageCount: row.page_count ?? null,
+    warnings: Array.isArray(row.extraction_warnings) ? row.extraction_warnings : [],
+    processedAt: row.processed_at || null,
+  };
+}
+
+// Same 404 for malformed, missing, and other users' reports.
+async function loadOwnedStatus(req, res) {
+  if (!UUID_PATTERN.test(req.params.id)) { res.status(404).json({ error: "Report not found." }); return null; }
+  await ensureOriginalNameColumn();
+  const result = await query(
+    `SELECT id, processing_status, processing_error, processing_started_at, processed_at, page_count, extraction_warnings, extracted_pages
+     FROM medical_reports WHERE id = $1 AND user_id = $2`,
+    [req.params.id, req.user.id]
+  );
+  if (!result.rowCount) { res.status(404).json({ error: "Report not found." }); return null; }
+  return result.rows[0];
+}
+
+router.get("/:id/status", async (req, res, next) => {
+  try {
+    const row = await loadOwnedStatus(req, res);
+    if (row) res.json(statusPayload(row));
+  } catch (err) { next(err); }
+});
+
+router.get("/:id/text", async (req, res, next) => {
+  try {
+    const row = await loadOwnedStatus(req, res);
+    if (!row) return;
+    const payload = statusPayload(row);
+    const pages = payload.status === "completed" && Array.isArray(row.extracted_pages) ? row.extracted_pages : [];
+    res.json({ ...payload, pages });
+  } catch (err) { next(err); }
+});
+
+// Retry a failed extraction or process a report uploaded before OCR existed.
+router.post("/:id/process", async (req, res, next) => {
+  try {
+    const row = await loadOwnedStatus(req, res);
+    if (!row) return;
+    if (row.processing_status === "processing" && !isStale(row)) {
+      return res.status(202).json(statusPayload(row));
+    }
+    void runProcessing(req.params.id, req.user.id);
+    res.status(202).json({ ...statusPayload(row), status: "processing", error: null });
+  } catch (err) { next(err); }
 });
 
 router.get("/:id/file", async (req, res) => {

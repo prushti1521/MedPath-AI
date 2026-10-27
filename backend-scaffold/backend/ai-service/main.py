@@ -1,8 +1,10 @@
+import hmac
+import logging
 import os
 import shutil
 import tempfile
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import Depends, FastAPI, Header, UploadFile, File, HTTPException
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
@@ -10,12 +12,24 @@ from triage import run_triage
 from rag import answer_question
 from interactions import check_interactions
 from ocr import process_prescription, process_report
+from documents import DocumentError, MAX_BYTES, extract_document
 
 load_dotenv()
+
+logger = logging.getLogger("medpath.ai-service")
 
 app = FastAPI(title="MedPath AI — AI service")
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
+
+
+def require_internal_token(x_internal_token: str | None = Header(default=None)):
+    """Document endpoints are internal: only the Express API may call them."""
+    expected = os.environ.get("AI_SERVICE_TOKEN")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Document processing is not configured.")
+    if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
+        raise HTTPException(status_code=401, detail="Invalid service token.")
 
 
 class TriageRequest(BaseModel):
@@ -54,7 +68,19 @@ def interactions(req: InteractionRequest):
     return check_interactions(req.medications)
 
 
-@app.post("/ocr/prescription")
+@app.post("/documents/extract", dependencies=[Depends(require_internal_token)])
+async def documents_extract(file: UploadFile = File(...)):
+    data = await file.read(MAX_BYTES + 1)
+    try:
+        return extract_document(data)
+    except DocumentError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    except Exception:
+        logger.exception("Unexpected document extraction failure")
+        raise HTTPException(status_code=500, detail="Document extraction failed unexpectedly.")
+
+
+@app.post("/ocr/prescription", dependencies=[Depends(require_internal_token)])
 async def ocr_prescription(file: UploadFile = File(...)):
     with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(file.filename)[1]) as tmp:
         shutil.copyfileobj(file.file, tmp)
@@ -65,7 +91,7 @@ async def ocr_prescription(file: UploadFile = File(...)):
         os.unlink(tmp_path)
 
 
-@app.post("/ocr/report")
+@app.post("/ocr/report", dependencies=[Depends(require_internal_token)])
 async def ocr_report(file: UploadFile = File(...)):
     with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(file.filename)[1]) as tmp:
         shutil.copyfileobj(file.file, tmp)

@@ -30,6 +30,7 @@ services:
       DATABASE_URL: postgres://navigator:${POSTGRES_PASSWORD:-changeme}@postgres:5432/medical_navigator
       JWT_SECRET: ${JWT_SECRET:-change_this_in_production}
       AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-change_this_internal_token}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       PORT: 4000
     ports:
@@ -43,6 +44,7 @@ services:
     environment:
       DATABASE_URL: postgres://navigator:${POSTGRES_PASSWORD:-changeme}@postgres:5432/medical_navigator
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-change_this_internal_token}
     ports:
       - "8000:8000"
 

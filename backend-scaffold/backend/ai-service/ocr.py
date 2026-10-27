@@ -7,11 +7,19 @@ service (Textract, Google Vision) for better handwriting accuracy.
 
 import os
 import json
-from anthropic import Anthropic
 from PIL import Image
 import pytesseract
 
-client = Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+_client = None
+
+
+def _get_client():
+    # Created lazily so plain text extraction works without an Anthropic key.
+    global _client
+    if _client is None:
+        from anthropic import Anthropic
+        _client = Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+    return _client
 
 PRESCRIPTION_PROMPT = """Extract structured data from this OCR text of a
 prescription. Respond ONLY with strict JSON:
@@ -30,8 +38,21 @@ def extract_raw_text(image_path: str) -> str:
     return pytesseract.image_to_string(image)
 
 
+def ocr_image(image: Image.Image) -> tuple[str, float | None]:
+    """OCR a PIL image; returns (text, mean word confidence 0-100 or None)."""
+    data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+    words, confidences = [], []
+    for word, conf in zip(data["text"], data["conf"]):
+        if str(word).strip() and float(conf) >= 0:
+            words.append(word)
+            confidences.append(float(conf))
+    text = pytesseract.image_to_string(image).strip()
+    mean_conf = round(sum(confidences) / len(confidences), 1) if confidences else None
+    return text, mean_conf
+
+
 def structure_with_llm(raw_text: str, prompt: str) -> dict:
-    response = client.messages.create(
+    response = _get_client().messages.create(
         model="claude-sonnet-4-6",
         max_tokens=600,
         system=prompt,
