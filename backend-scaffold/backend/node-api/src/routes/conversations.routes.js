@@ -1,6 +1,11 @@
 import { Router } from "express";
-import { query } from "../db/pool.js";
+import { query as dbQuery } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
+
+// Swappable in tests so ownership logic can be verified without a database.
+export const deps = { query: dbQuery, fetch: (...args) => fetch(...args) };
+const query = (...args) => deps.query(...args);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const router = Router();
 router.use(requireAuth);
@@ -66,15 +71,27 @@ router.delete("/:id", async (req, res) => {
   res.status(204).send();
 });
 
-router.get("/:id/messages", async (req, res) => {
-  const result = await query(
-    `SELECT id, role, content, citations, created_at
-     FROM ai_responses
-     WHERE conversation_id = $1
-     ORDER BY created_at ASC`,
-    [req.params.id]
-  );
-  res.json({ messages: result.rows });
+router.get("/:id/messages", async (req, res, next) => {
+  try {
+    // Same response for malformed, missing, and other users' conversations.
+    if (!UUID_PATTERN.test(req.params.id)) return res.status(404).json({ error: "Conversation not found." });
+    const result = await query(
+      `SELECT r.id, r.role, r.content, r.citations, r.created_at
+       FROM conversations c
+       JOIN ai_responses r ON r.conversation_id = c.id
+       WHERE c.id = $1 AND c.user_id = $2
+       ORDER BY r.created_at ASC`,
+      [req.params.id, req.user.id]
+    );
+    if (!result.rowCount) {
+      // An owned conversation may legitimately have no messages yet.
+      const owned = await query("SELECT 1 FROM conversations WHERE id = $1 AND user_id = $2", [req.params.id, req.user.id]);
+      if (!owned.rowCount) return res.status(404).json({ error: "Conversation not found." });
+    }
+    res.json({ messages: result.rows });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.post("/:id/messages", async (req, res) => {
@@ -103,7 +120,7 @@ router.post("/:id/messages", async (req, res) => {
   let citations = [];
 
   try {
-    const aiResponse = await fetch(`${AI_SERVICE_URL}/ask`, {
+    const aiResponse = await deps.fetch(`${AI_SERVICE_URL}/ask`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: content, history }),
