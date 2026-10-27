@@ -218,13 +218,16 @@ CREATE TABLE notifications (
 );
 
 -- RAG knowledge base (requires pgvector extension)
+-- NOTE: rag.py embeds with all-MiniLM-L6-v2, which outputs 384 dimensions (not 1536).
+-- Per-user document chunks live in a separate table (document_chunks), created
+-- idempotently by the API; see node-api/src/documents/schema.js.
 -- CREATE EXTENSION IF NOT EXISTS vector;
 -- CREATE TABLE knowledge_chunks (
 --   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 --   source TEXT NOT NULL,
 --   title TEXT,
 --   content TEXT NOT NULL,
---   embedding vector(1536),
+--   embedding vector(384),
 --   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 -- );
 -- CREATE INDEX ON knowledge_chunks USING ivfflat (embedding vector_cosine_ops);

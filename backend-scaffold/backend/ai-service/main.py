@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from triage import run_triage
-from rag import answer_question
+from rag import EMBEDDING_DIM, answer_question, embed_many
 from interactions import check_interactions
 from ocr import process_prescription, process_report
 from documents import DocumentError, MAX_BYTES, extract_document
@@ -66,6 +66,21 @@ async def ask(req: AskRequest):
 @app.post("/interactions")
 def interactions(req: InteractionRequest):
     return check_interactions(req.medications)
+
+
+class EmbedRequest(BaseModel):
+    texts: list[str]
+
+
+@app.post("/documents/embed", dependencies=[Depends(require_internal_token)])
+def documents_embed(req: EmbedRequest):
+    if not req.texts or len(req.texts) > 256 or any(len(t) > 4000 for t in req.texts):
+        raise HTTPException(status_code=422, detail="Provide 1-256 texts of at most 4000 characters.")
+    try:
+        return {"dimension": EMBEDDING_DIM, "embeddings": embed_many(req.texts)}
+    except RuntimeError as exc:
+        logger.warning("Embedding unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail="Embeddings are not available on this AI service.")
 
 
 @app.post("/documents/extract", dependencies=[Depends(require_internal_token)])

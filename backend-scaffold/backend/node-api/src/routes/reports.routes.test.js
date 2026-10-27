@@ -8,6 +8,7 @@ import { DocumentProcessingError } from "../documents/ocrClient.js";
 process.env.JWT_SECRET = "test-secret";
 process.env.GEMINI_API_KEY = "";
 const { default: router, deps } = await import("./reports.routes.js");
+deps.afterExtract = null; // indexing is covered in documents tests
 
 const ALICE = "11111111-1111-4111-8111-111111111111";
 const BOB = "22222222-2222-4222-8222-222222222222";

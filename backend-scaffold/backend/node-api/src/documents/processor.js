@@ -31,7 +31,7 @@ export async function processReport({ reportId, userId }, { query, extract, afte
 
   try {
     const { pages, warnings } = await extract({ buffer, filename });
-    if (afterExtract) await afterExtract({ reportId, userId, pages });
+    if (afterExtract) await afterExtract({ reportId, userId, pages, filename });
     await query(
       `UPDATE medical_reports
        SET processing_status = 'completed', processing_error = NULL, processed_at = now(),

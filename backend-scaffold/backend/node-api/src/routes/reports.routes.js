@@ -6,9 +6,14 @@ import { query as dbQuery } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import { extractDocument } from "../documents/ocrClient.js";
 import { processReport, PROCESSING_STALE_MINUTES } from "../documents/processor.js";
+import { indexReportChunks } from "../documents/indexer.js";
 
 // Swappable in tests so ownership and processing logic run without a database or AI service.
-export const deps = { query: dbQuery, extract: extractDocument, afterExtract: null };
+export const deps = {
+  query: dbQuery,
+  extract: extractDocument,
+  afterExtract: (job) => indexReportChunks(job, { query: (...args) => deps.query(...args) }),
+};
 const query = (...args) => deps.query(...args);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REPORT_COLUMNS = `id, user_id, original_name, file_mime_type, report_type, extracted_summary, uploaded_at,

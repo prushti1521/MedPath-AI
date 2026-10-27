@@ -6,21 +6,31 @@ and asks Claude to answer using only that retrieved context.
 """
 
 import os
-from anthropic import Anthropic
 
 # Heavy optional dependencies (sentence-transformers, psycopg) are imported
 # lazily so the service can start in development even if the full ML stack
 # isn't installed. If they are missing, /ask will return a clear 503 error.
-client = Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+EMBEDDING_DIM = 384  # output size of EMBEDDING_MODEL; vector columns must match
+_client = None
 _embedder = None
 _psycopg = None
+
+
+def _get_client():
+    global _client
+    if _client is None:
+        from anthropic import Anthropic
+        _client = Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+    return _client
+
 
 def _ensure_optional_deps():
     global _embedder, _psycopg
     if _embedder is None:
         try:
             from sentence_transformers import SentenceTransformer
-            _embedder = SentenceTransformer("all-MiniLM-L6-v2")
+            _embedder = SentenceTransformer(EMBEDDING_MODEL)
         except Exception:
             _embedder = None
     if _psycopg is None:
@@ -42,6 +52,16 @@ def embed(text: str) -> list[float]:
     if not _embedder:
         raise RuntimeError("Optional dependency 'sentence-transformers' is not installed. Install the full requirements to enable RAG functionality.")
     return _embedder.encode(text).tolist()
+
+
+def embed_many(texts: list[str]) -> list[list[float]]:
+    _ensure_optional_deps()
+    if not _embedder:
+        raise RuntimeError("Optional dependency 'sentence-transformers' is not installed.")
+    vectors = _embedder.encode(texts, normalize_embeddings=True).tolist()
+    if any(len(v) != EMBEDDING_DIM for v in vectors):
+        raise RuntimeError(f"Embedding model returned an unexpected dimension (expected {EMBEDDING_DIM}).")
+    return vectors
 
 
 async def retrieve_chunks(question: str, db_url: str, k: int = 5) -> list[dict]:
@@ -73,7 +93,7 @@ async def answer_question(question: str, history: list[dict], db_url: str) -> di
         "content": f"Context:\n{context}\n\nQuestion: {question}",
     }]
 
-    response = client.messages.create(
+    response = _get_client().messages.create(
         model="claude-sonnet-4-6",
         max_tokens=800,
         system=RAG_SYSTEM_PROMPT,
