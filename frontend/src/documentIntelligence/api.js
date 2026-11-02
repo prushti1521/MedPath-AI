@@ -43,6 +43,7 @@ async function request(path, authToken, { method = "GET", body, signal, apiBase 
 
 export const fetchReportStatus = (id, token, opts) => request(`/reports/${id}/status`, token, opts);
 export const fetchReportText = (id, token, opts) => request(`/reports/${id}/text`, token, opts);
+export const fetchReports = (token, opts) => request("/reports", token, opts);
 export const processReportRequest = (id, token, opts) => request(`/reports/${id}/process`, token, { ...opts, method: "POST" });
 export const askDocuments = ({ reportIds, question }, token, opts) =>
   request("/documents/ask", token, { ...opts, method: "POST", body: { reportIds, question } });

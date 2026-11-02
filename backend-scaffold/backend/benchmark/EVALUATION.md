@@ -2,7 +2,7 @@
 
 ## Summary
 
-This report records the reproducible synthetic benchmark run at `2026-11-02T05:30:34.840Z`. It contains no real patient information.
+This report records the reproducible synthetic benchmark run at `2026-11-02T06:22:56.537Z`. It contains no real patient information.
 
 | Result | Measurement |
 |---|---:|
@@ -11,11 +11,14 @@ This report records the reproducible synthetic benchmark run at `2026-11-02T05:3
 | Layouts | narrative 10, table 10, two-column 10 |
 | Text-layer numeric-field extraction | 20/20 (100%; text PDFs only) |
 | Scanned OCR field extraction | Unavailable: Tesseract is not installed |
-| Lexical BM25 Recall@5 | 32/60 (53.3%) |
+| Original lexical Recall@5, before redundancy penalty | 32/60 (53.3%) |
+| Adjusted lexical Recall@5 | 60/60 (100%; same 60 answerable questions) |
+| Separate post-change sanity set | 6/6 (100%) baseline and adjusted; not preregistered |
 | Semantic Recall@5 | Unavailable: pgvector is not installed |
 | Gemini answer correctness / citation support / abstention | Not evaluated |
 | End-to-end workflow success / model response latency | Not evaluated |
-| In-process lexical retrieval latency, median / p95 | 0.2008 ms / 0.6199 ms |
+| Adjusted in-process lexical retrieval latency, median / p95 | 0.2008 ms / 0.4223 ms |
+| Baseline in-process lexical retrieval latency, median / p95 | 0.1963 ms / 0.4893 ms |
 | Disposable PostgreSQL integration | Passed; lexical path only |
 
 Recall@5 by answerable question category:
@@ -23,10 +26,20 @@ Recall@5 by answerable question category:
 | Category | Hits / cases | Recall@5 |
 |---|---:|---:|
 | Exact numerical extraction | 30/30 | 100% |
-| Difficult retrieval | 0/28 | 0% |
+| Difficult retrieval | 0/28 baseline → 28/28 adjusted | 0% → 100% |
 | Conflicting information | 2/2 | 100% |
 
-The difficult-retrieval failure is intentional evidence of a current lexical-search limitation, not a result to hide: repeated distractor terms outrank the labeled footer passage. The aggregate Recall@5 is restricted to the 60 answerable questions. The 30 missing-information questions are excluded from retrieval recall and require a live model/system abstention evaluation.
+The adjusted 100% is a measured result on this synthetic set, not a general clinical accuracy claim. The metric remains restricted to 60 answerable questions; the 30 missing-information questions are excluded and require a separate live abstention evaluation.
+
+## Difficult-retrieval root cause and change
+
+The labels and evidence matcher were verified before changing retrieval: every labeled supporting passage exists verbatim on the labeled page; the query candidate set contains all chunks from the selected synthetic report; and the benchmark hit check requires the correct document ID, page, and full supporting passage. There was no query/document vocabulary mismatch. The difficulty queries use the exact tokens `accession`, `suffix`, `printed`, `supplemental`, and `footer` found in the gold passage.
+
+For `synthetic-01-q3`, the gold passage is on page 10, chunk index 16. The original BM25 ranker placed it at rank **15**, outside top five. Seven earlier pages repeated near-identical footer-routing boilerplate with the same query terms. Those duplicated lines increased BM25 term frequency; tied boilerplate chunks also received earlier chunk-index tie-breaks. The baseline top five were pages 3–7, not the labeled page 10.
+
+The surgical change is a generic duplicate-line redundancy penalty in production `bm25Rank`: after the existing BM25 score, multiply by `distinct normalized non-empty lines / all non-empty lines` for a chunk. A chunk with no duplicate lines retains its prior score and ordering. The ranker does not add benchmark-specific terms, use an AI model, or claim semantic retrieval. For the trace example, the gold passage moved from rank 15 to rank 1. The original dataset and labels were not modified.
+
+On the unchanged primary questions, adjusted Recall@5 changed from 32/60 to 60/60. Exact numerical stayed 30/30, difficult retrieval moved 0/28 to 28/28, and conflicting information stayed 2/2. A separate six-question synthetic sanity set, covering marker, date, time, location, identifier, and conflicting information lookups, returned 6/6 both before and after the change. This set was created after observing the failure and is not preregistered or a blinded holdout; it is only a small non-regression check. A broader independently authored evaluation remains necessary.
 
 ## Methodology and dataset
 
@@ -38,7 +51,7 @@ The PDF fixtures are generated on demand by `fixtures.py`; no binary fixtures or
 
 - **Text-layer field accuracy:** a gold numeric sentence must occur exactly after case/whitespace normalization in the text returned by production PDF extraction. All 20 text-PDF fixtures were evaluated. This is not scanned OCR accuracy.
 - **Scanned OCR field accuracy:** the same exact-field check on a rendered scanned-PDF fixture. One representative scan was attempted; the production extractor returned HTTP-style status 503 because Tesseract is missing. This metric is unavailable, not zero.
-- **Lexical Recall@5:** for each answerable label, rank passages with the production `bm25Rank` over passages made with the production `chunkPages`. A hit requires at least one of the first five passages to contain a labeled support passage from the expected document and page. This deterministic in-process run does not exercise SQL, embeddings, Gemini, or the end-to-end API.
+- **Lexical Recall@5:** for each answerable label, rank passages with the production `bm25Rank` over passages made with the production `chunkPages`. A hit requires at least one of the first five passages to contain a labeled support passage from the expected document and page. Baseline disables the duplicate-line penalty; adjusted applies the normalized distinct-line ratio. This deterministic in-process run does not exercise SQL, embeddings, Gemini, or the end-to-end API.
 - **Semantic Recall@5:** not run. The available PostgreSQL instance has no pgvector extension and no live embedding service/model was available.
 - **Answer correctness:** intended live-run score is the labeled exact answer/outcome (including conflict status and abstention status). No model answers were generated.
 - **Citation support:** intended live-run score requires each returned citation's document, page, and quoted text to match the labeled evidence. No model citations were generated.
@@ -130,7 +143,7 @@ The runner uses the same model, temperature, output token limit, and questions f
 
 ## Limitations and next evaluation work
 
-1. Improve BM25 query/passage ranking for the 28 difficult footer questions, then rerun the same hash-versioned set; retain the current score as a baseline rather than editing old results.
+1. Validate the duplicate-line penalty on a larger independently authored and blinded set; the present 100% result is limited to the released synthetic labels.
 2. Install Tesseract in an isolated AI-service test environment and measure exact scanned-field accuracy across the 10 scanned fixtures.
 3. Make the pgvector extension and 384-dimensional embedding model available in a disposable database/service, then compare lexical and semantic Recall@5 on the same labels.
 4. Run the model-only and RAG Gemini arms with a recorded model version and human-review a sample for correctness and unsupported claims.

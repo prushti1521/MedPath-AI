@@ -12,8 +12,9 @@ describe("EvaluationPage", () => {
     expect(screen.getByText("Lexical-only")).toBeInTheDocument();
     expect(screen.getByText("30")).toBeInTheDocument();
     expect(screen.getByText("90")).toBeInTheDocument();
+    expect(screen.getAllByText("100.0%")).toHaveLength(2);
     expect(screen.getByText("53.3%")).toBeInTheDocument();
-    expect(screen.getByText(/32 \/ 60 labeled cases · 32\/60 answerable labels had at least one evidence-containing passage/)).toBeInTheDocument();
+    expect(screen.getByText(/60 \/ 60 labeled cases/)).toBeInTheDocument();
   });
 
   it("does not display unrun OCR, semantic, model, or end-to-end metrics as numbers", () => {
@@ -29,6 +30,6 @@ describe("EvaluationPage", () => {
     render(<EvaluationPage />);
     expect(screen.getAllByLabelText("Bar chart showing measured lexical Recall at five by answerable question category").length).toBeGreaterThan(0);
     expect(screen.getByText(/conflicting information: 2\/2 \(100\.0%\)/)).toBeInTheDocument();
-    expect(screen.getByText(/difficult retrieval: 0\/28 \(0\.0%\)/)).toBeInTheDocument();
+    expect(screen.getByText(/difficult retrieval: 28\/28 \(100\.0%\)/)).toBeInTheDocument();
   });
 });

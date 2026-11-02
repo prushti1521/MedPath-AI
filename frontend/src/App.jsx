@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import React, { lazy, Suspense, useState, useMemo, useRef, useEffect, useCallback } from "react";
 import {
   Home, Stethoscope, UserCircle, Activity, CalendarCheck, MapPin,
   MessageCircleQuestion, AlertTriangle, Phone, ChevronRight, ChevronLeft,
@@ -10,7 +10,8 @@ import {
 } from "recharts";
 import { T } from "./theme.js";
 import DocumentIntelligence from "./documentIntelligence/DocumentIntelligence.jsx";
-import EvaluationPage from "./evaluation/EvaluationPage.jsx";
+const EvaluationPage = lazy(() => import("./evaluation/EvaluationPage.jsx"));
+const DemoShowcase = lazy(() => import("./showcase/DemoShowcase.jsx"));
 
 /* ---------------------------------------------------------------
    DESIGN TOKENS
@@ -2211,6 +2212,7 @@ const NAV = [
   { key: "ask", label: "Ask AI", icon: MessageCircleQuestion },
   { key: "reports", label: "Reports", icon: FileText },
   { key: "evaluation", label: "Evaluation", icon: BarChart3 },
+  { key: "showcase", label: "Demo Day", icon: Sparkles },
   { key: "profile", label: "Profile", icon: UserCircle },
 ];
 const MOBILE_NAV_KEYS = ["home", "symptom", "timeline", "appointments", "profile"];
@@ -2450,7 +2452,8 @@ export default function App() {
     meds: <MedicationsPage authToken={authToken} />,
     ask: <AskAI />,
     reports: <ReportsPage authToken={authToken} onReportsChanged={loadDashboard} />,
-    evaluation: <EvaluationPage />,
+    evaluation: <Suspense fallback={<div role="status">Loading evaluation dashboard…</div>}><EvaluationPage /></Suspense>,
+    showcase: <Suspense fallback={<div role="status">Loading Demo Day showcase…</div>}><DemoShowcase authToken={authToken} /></Suspense>,
   };
 
   return (

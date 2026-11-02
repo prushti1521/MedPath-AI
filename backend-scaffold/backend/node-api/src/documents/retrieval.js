@@ -11,7 +11,7 @@ export function tokenize(text) {
 }
 
 /** BM25 over a small candidate set. Returns only chunks with a positive score. */
-export function bm25Rank(chunks, question, { k1 = 1.5, b = 0.75 } = {}) {
+export function bm25Rank(chunks, question, { k1 = 1.5, b = 0.75, redundancyPenalty = true } = {}) {
   const queryTerms = [...new Set(tokenize(question))];
   if (!queryTerms.length || !chunks.length) return [];
   const docs = chunks.map((chunk) => {
@@ -30,6 +30,13 @@ export function bm25Rank(chunks, question, { k1 = 1.5, b = 0.75 } = {}) {
       const df = docs.reduce((count, d) => count + (d.tf.has(term) ? 1 : 0), 0);
       const idf = Math.log(1 + (n - df + 0.5) / (df + 0.5));
       score += idf * ((freq * (k1 + 1)) / (freq + k1 * (1 - b + (b * length) / avgLength)));
+    }
+    if (redundancyPenalty && score > 0) {
+      const lines = String(chunk.content || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim().replace(/\s+/g, " ").toLowerCase())
+        .filter(Boolean);
+      if (lines.length > 1) score *= new Set(lines).size / lines.length;
     }
     return { chunk, score };
   });

@@ -58,6 +58,7 @@ function formatLatency(metric, field) {
 
 export default function EvaluationPage() {
   const retrieval = results.metrics.lexicalRecallAt5;
+  const retrievalBaseline = results.metrics.lexicalRecallAt5Baseline;
   const categoryData = Object.entries(retrieval.byCategory || {}).map(([category, data]) => ({
     category: category.replaceAll("_", " "),
     recall: data.recallAt5,
@@ -98,6 +99,14 @@ export default function EvaluationPage() {
           metric={scanned}
           icon={AlertCircle}
           detail={scanned?.reason || "Scanned image OCR evaluation has not run."}
+        />
+        <RateCard
+          label="Lexical Recall@5 baseline"
+          value={retrievalBaseline.value}
+          total={retrievalBaseline.total}
+          status={retrievalBaseline.status}
+          reason={retrievalBaseline.status === "measured" ? `${retrievalBaseline.hits}/${retrievalBaseline.total} answerable labels before repeated-line penalty.` : retrievalBaseline.reason}
+          icon={SearchIcon}
         />
         <RateCard
           label="Lexical Recall@5"

@@ -1,0 +1,84 @@
+{
+  "mode": "benchmark-gold-label-replay",
+  "sourceDatasetSha256": "1d6ae2bd4e76e594d81e4912e51da26ed5105a9c548a72232ecb8b1d1056f44c",
+  "safety": "Synthetic benchmark gold labels and exact supporting passages; no live model response is represented.",
+  "documents": [
+    {
+      "id": "synthetic-01",
+      "filename": "synthetic-01.pdf",
+      "format": "text_pdf",
+      "layout": "narrative"
+    },
+    {
+      "id": "synthetic-15",
+      "filename": "synthetic-15.pdf",
+      "format": "scanned_pdf",
+      "layout": "two-column"
+    },
+    {
+      "id": "synthetic-16",
+      "filename": "synthetic-16.pdf",
+      "format": "text_pdf",
+      "layout": "narrative"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "synthetic-01-q1",
+      "title": "Evidence found",
+      "category": "exact_numerical_extraction",
+      "documentIds": [
+        "synthetic-01"
+      ],
+      "question": "What fictional marker value is recorded?",
+      "expected": "answer",
+      "expectedAnswer": "4.3",
+      "citations": [
+        {
+          "documentId": "synthetic-01",
+          "documentName": "synthetic-01.pdf",
+          "page": 1,
+          "passage": "Fictional marker value: 4.3 units."
+        }
+      ]
+    },
+    {
+      "id": "synthetic-01-q2",
+      "title": "Missing information",
+      "category": "missing_information",
+      "documentIds": [
+        "synthetic-01"
+      ],
+      "question": "What blood type is listed for this fictional person?",
+      "expected": "abstain",
+      "expectedAnswer": null,
+      "citations": []
+    },
+    {
+      "id": "synthetic-15-q3",
+      "title": "Conflicting evidence",
+      "category": "conflicting_information",
+      "documentIds": [
+        "synthetic-15",
+        "synthetic-16"
+      ],
+      "question": "What SampleDrug dose is listed across the two selected records?",
+      "expected": "conflict",
+      "expectedAnswer": null,
+      "citations": [
+        {
+          "documentId": "synthetic-15",
+          "documentName": "synthetic-15.pdf",
+          "page": 2,
+          "passage": "Medication list entry: SampleDrug 500 mg twice daily."
+        },
+        {
+          "documentId": "synthetic-16",
+          "documentName": "synthetic-16.pdf",
+          "page": 2,
+          "passage": "Medication list entry: SampleDrug 1000 mg twice daily."
+        }
+      ]
+    }
+  ]
+}

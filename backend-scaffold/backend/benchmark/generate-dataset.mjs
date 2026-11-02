@@ -1,6 +1,7 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { createHash } from "node:crypto";
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const datasetPath = path.join(directory, "dataset.json");
@@ -126,3 +127,43 @@ if (documents.length !== 30 || questions.length !== 90 || new Set(questions.map(
 
 await writeFile(datasetPath, `${JSON.stringify(dataset, null, 2)}\n`, "utf8");
 console.log(`Wrote ${documents.length} synthetic documents and ${questions.length} labeled questions to ${datasetPath}`);
+
+const showcaseIds = ["synthetic-01-q1", "synthetic-01-q2", "synthetic-15-q3"];
+const selectedQuestions = showcaseIds.map((id) => {
+  const question = questions.find((item) => item.id === id);
+  if (!question) throw new Error(`Missing showcase question ${id}.`);
+  const citations = question.supportingPassages.map((passage) => ({
+    documentId: passage.documentId,
+    documentName: documents.find((doc) => doc.id === passage.documentId).filename,
+    page: passage.page,
+    passage: passage.text,
+  }));
+  return {
+    id: question.id,
+    title: question.category === "exact_numerical_extraction"
+      ? "Evidence found"
+      : question.category === "missing_information"
+        ? "Missing information"
+        : "Conflicting evidence",
+    category: question.category,
+    documentIds: question.documentIds,
+    question: question.question,
+    expected: question.expected,
+    expectedAnswer: question.expectedAnswer,
+    citations,
+  };
+});
+const showcaseDocuments = documents.filter((document) =>
+  new Set(selectedQuestions.flatMap((question) => question.documentIds)).has(document.id)
+).map(({ id, filename, format, layout }) => ({ id, filename, format, layout }));
+const showcase = {
+  mode: "benchmark-gold-label-replay",
+  sourceDatasetSha256: createHash("sha256").update(`${JSON.stringify(dataset, null, 2)}\n`).digest("hex"),
+  safety: "Synthetic benchmark gold labels and exact supporting passages; no live model response is represented.",
+  documents: showcaseDocuments,
+  scenarios: selectedQuestions,
+};
+const showcasePath = path.resolve(directory, "..", "..", "..", "frontend", "src", "showcase", "scenarios.json");
+await mkdir(path.dirname(showcasePath), { recursive: true });
+await writeFile(showcasePath, `${JSON.stringify(showcase, null, 2)}\n`, "utf8");
+console.log(`Wrote ${selectedQuestions.length} labeled showcase scenarios to ${showcasePath}`);

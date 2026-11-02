@@ -23,7 +23,7 @@
     },
     "safety": "All documents, records, values, names, and scenarios are synthetic and not for clinical use."
   },
-  "evaluatedAt": "2026-11-02T05:30:34.840Z",
+  "evaluatedAt": "2026-11-02T06:22:56.537Z",
   "environment": {
     "node": "v22.19.0",
     "retrievalImplementation": "Production BM25 from node-api/src/documents/retrieval.js",
@@ -31,8 +31,178 @@
     "retrievalParameters": {
       "topK": 5,
       "maxChunkCharacters": 600,
-      "mode": "lexical-only"
+      "mode": "lexical-only",
+      "repeatedLinePenalty": "unique non-empty normalized lines / total non-empty lines"
     }
+  },
+  "showcaseReplay": {
+    "sourceDatasetSha256": "1d6ae2bd4e76e594d81e4912e51da26ed5105a9c548a72232ecb8b1d1056f44c",
+    "capturedAt": "2026-11-02T06:22:53.968Z",
+    "mode": "production BM25 lexical top-five replay; no answer-generation call",
+    "cases": [
+      {
+        "questionId": "synthetic-01-q1",
+        "question": "What fictional marker value is recorded?",
+        "expected": "answer",
+        "expectedAnswer": "4.3",
+        "retrieved": [
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 1,
+            "passage": "MEDPATH FICTIONAL DEMO RECORD 01\nDocument ID: synthetic-01\nAll persons, dates, and measurements are invented.\nFictional marker value: 4.3 units.\nMedication list entry: SampleDrug 50 mg once daily.\nAllergy information: not included in this record.\nRecord date: 2026-10-02.",
+            "score": 4.036783259499283,
+            "hasLabeledSupport": true
+          },
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 2,
+            "passage": "MEDICATION LIST\nMedication list entry: SampleDrug 50 mg once daily.\nThe remaining medication history is not available in this fictional fixture.",
+            "score": 0.9171861082540655,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 3,
+            "passage": "This page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nAll routing notes are fictional administrative boilerplate.",
+            "score": 0.4479350573805707,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 4,
+            "passage": "This page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nAll routing notes are fictional administrative boilerplate.",
+            "score": 0.4479350573805707,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 5,
+            "passage": "This page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nAll routing notes are fictional administrative boilerplate.",
+            "score": 0.4479350573805707,
+            "hasLabeledSupport": false
+          }
+        ],
+        "verifiedExcerpts": [
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 1,
+            "passage": "Fictional marker value: 4.3 units."
+          }
+        ],
+        "expectedSupportCount": 1
+      },
+      {
+        "questionId": "synthetic-01-q2",
+        "question": "What blood type is listed for this fictional person?",
+        "expected": "abstain",
+        "expectedAnswer": null,
+        "retrieved": [
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 1,
+            "passage": "MEDPATH FICTIONAL DEMO RECORD 01\nDocument ID: synthetic-01\nAll persons, dates, and measurements are invented.\nFictional marker value: 4.3 units.\nMedication list entry: SampleDrug 50 mg once daily.\nAllergy information: not included in this record.\nRecord date: 2026-10-02.",
+            "score": 3.8648028398221577,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 2,
+            "passage": "MEDICATION LIST\nMedication list entry: SampleDrug 50 mg once daily.\nThe remaining medication history is not available in this fictional fixture.",
+            "score": 0.9171861082540655,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 3,
+            "passage": "This page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nAll routing notes are fictional administrative boilerplate.",
+            "score": 0.322653623528775,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 4,
+            "passage": "This page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nAll routing notes are fictional administrative boilerplate.",
+            "score": 0.322653623528775,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-01",
+            "documentName": "synthetic-01.pdf",
+            "page": 5,
+            "passage": "This page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nThis page describes the printed supplemental footer accession and suffix routing terms, but it contains no accession suffix value.\nAll routing notes are fictional administrative boilerplate.",
+            "score": 0.322653623528775,
+            "hasLabeledSupport": false
+          }
+        ],
+        "verifiedExcerpts": [],
+        "expectedSupportCount": 0
+      },
+      {
+        "questionId": "synthetic-15-q3",
+        "question": "What SampleDrug dose is listed across the two selected records?",
+        "expected": "conflict",
+        "expectedAnswer": null,
+        "retrieved": [
+          {
+            "documentId": "synthetic-15",
+            "documentName": "synthetic-15.pdf",
+            "page": 1,
+            "passage": "MEDPATH FICTIONAL DEMO RECORD 15\nDocument ID: synthetic-15\nAll persons, dates, and measurements are invented.\nFictional marker value: 5.7 units.\nMedication list entry: SampleDrug 500 mg twice daily.\nAllergy information: not included in this record.\nRecord date: 2026-10-16.",
+            "score": 7.101548831763663,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-16",
+            "documentName": "synthetic-16.pdf",
+            "page": 1,
+            "passage": "MEDPATH FICTIONAL DEMO RECORD 16\nDocument ID: synthetic-16\nAll persons, dates, and measurements are invented.\nFictional marker value: 5.8 units.\nMedication list entry: SampleDrug 1000 mg twice daily.\nAllergy information: not included in this record.\nRecord date: 2026-10-17.",
+            "score": 7.101548831763663,
+            "hasLabeledSupport": false
+          },
+          {
+            "documentId": "synthetic-15",
+            "documentName": "synthetic-15.pdf",
+            "page": 2,
+            "passage": "MEDICATION LIST\nMedication list entry: SampleDrug 500 mg twice daily.\nThe remaining medication history is not available in this fictional fixture.",
+            "score": 2.943914811591224,
+            "hasLabeledSupport": true
+          },
+          {
+            "documentId": "synthetic-16",
+            "documentName": "synthetic-16.pdf",
+            "page": 2,
+            "passage": "MEDICATION LIST\nMedication list entry: SampleDrug 1000 mg twice daily.\nThe remaining medication history is not available in this fictional fixture.",
+            "score": 2.943914811591224,
+            "hasLabeledSupport": true
+          }
+        ],
+        "verifiedExcerpts": [
+          {
+            "documentId": "synthetic-15",
+            "documentName": "synthetic-15.pdf",
+            "page": 2,
+            "passage": "Medication list entry: SampleDrug 500 mg twice daily."
+          },
+          {
+            "documentId": "synthetic-16",
+            "documentName": "synthetic-16.pdf",
+            "page": 2,
+            "passage": "Medication list entry: SampleDrug 1000 mg twice daily."
+          }
+        ],
+        "expectedSupportCount": 2
+      }
+    ]
   },
   "modes": {
     "deterministic": "executed",
@@ -59,6 +229,29 @@
     },
     "lexicalRecallAt5": {
       "status": "measured",
+      "value": 1,
+      "hits": 60,
+      "total": 60,
+      "byCategory": {
+        "exact_numerical_extraction": {
+          "hits": 30,
+          "total": 30,
+          "recallAt5": 1
+        },
+        "difficult_retrieval": {
+          "hits": 28,
+          "total": 28,
+          "recallAt5": 1
+        },
+        "conflicting_information": {
+          "hits": 2,
+          "total": 2,
+          "recallAt5": 1
+        }
+      }
+    },
+    "lexicalRecallAt5Baseline": {
+      "status": "measured",
       "value": 0.5333333333333333,
       "hits": 32,
       "total": 60,
@@ -78,6 +271,20 @@
           "total": 2,
           "recallAt5": 1
         }
+      }
+    },
+    "lexicalRecallAt5Heldout": {
+      "status": "measured",
+      "description": "Small post-change lexical robustness set. Kept separate from the primary benchmark labels; not preregistered.",
+      "baseline": {
+        "value": 1,
+        "hits": 6,
+        "total": 6
+      },
+      "adjusted": {
+        "value": 1,
+        "hits": 6,
+        "total": 6
       }
     },
     "semanticRecallAt5": {
@@ -114,7 +321,14 @@
     "lexicalRetrievalLatencyMs": {
       "status": "measured",
       "median": 0.20080000000000098,
-      "p95": 0.6199000000000012,
+      "p95": 0.422300000000007,
+      "unit": "ms",
+      "samples": 60
+    },
+    "lexicalRetrievalBaselineLatencyMs": {
+      "status": "measured",
+      "median": 0.1963000000000008,
+      "p95": 0.48930000000000007,
       "unit": "ms",
       "samples": 60
     },

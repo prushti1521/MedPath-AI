@@ -1,0 +1,124 @@
+{
+  "description": "Small post-change lexical robustness set. Kept separate from the primary benchmark labels; not preregistered.",
+  "documents": [
+    {
+      "id": "holdout-01",
+      "pages": [
+        { "pageNumber": 1, "text": "Fictional quality review. No clinical information is present." },
+        { "pageNumber": 2, "text": "Archive code: AA-104. Reviewer initials: Demo." },
+        { "pageNumber": 8, "text": "Fictional marker result: 5.7 units." }
+      ]
+    },
+    {
+      "id": "holdout-02",
+      "pages": [
+        { "pageNumber": 1, "text": "Fictional scheduling note. All dates are invented." },
+        { "pageNumber": 4, "text": "Next review date: 2026-08-03." }
+      ]
+    },
+    {
+      "id": "holdout-03",
+      "pages": [
+        { "pageNumber": 2, "text": "Specimen processing notes are administrative only." },
+        { "pageNumber": 7, "text": "Sample collection time: 09:42." }
+      ]
+    },
+    {
+      "id": "holdout-04",
+      "pages": [
+        { "pageNumber": 3, "text": "Fictional location summary for demonstration purposes." },
+        { "pageNumber": 6, "text": "Collection location: East wing." }
+      ]
+    },
+    {
+      "id": "holdout-05",
+      "pages": [
+        { "pageNumber": 1, "text": "Fictional accession record." },
+        { "pageNumber": 5, "text": "Accession code: QL-217." }
+      ]
+    },
+    {
+      "id": "holdout-06a",
+      "pages": [
+        { "pageNumber": 2, "text": "Fictional medication list entry: SampleDrug 250 mg once daily." }
+      ]
+    },
+    {
+      "id": "holdout-06b",
+      "pages": [
+        { "pageNumber": 9, "text": "Fictional medication list entry: SampleDrug 500 mg once daily." }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "heldout-marker",
+      "documentId": "holdout-01",
+      "documentIds": ["holdout-01"],
+      "question": "Which fictional marker result was recorded?",
+      "expected": "answer",
+      "expectedAnswer": "5.7",
+      "supportingPassages": [{ "documentId": "holdout-01", "page": 8, "text": "Fictional marker result: 5.7 units." }],
+      "expectedPage": 8,
+      "category": "field_lookup"
+    },
+    {
+      "id": "heldout-date",
+      "documentId": "holdout-02",
+      "documentIds": ["holdout-02"],
+      "question": "What date is the next review scheduled?",
+      "expected": "answer",
+      "expectedAnswer": "2026-08-03",
+      "supportingPassages": [{ "documentId": "holdout-02", "page": 4, "text": "Next review date: 2026-08-03." }],
+      "expectedPage": 4,
+      "category": "date_lookup"
+    },
+    {
+      "id": "heldout-time",
+      "documentId": "holdout-03",
+      "documentIds": ["holdout-03"],
+      "question": "At what time was the sample collected?",
+      "expected": "answer",
+      "expectedAnswer": "09:42",
+      "supportingPassages": [{ "documentId": "holdout-03", "page": 7, "text": "Sample collection time: 09:42." }],
+      "expectedPage": 7,
+      "category": "time_lookup"
+    },
+    {
+      "id": "heldout-location",
+      "documentId": "holdout-04",
+      "documentIds": ["holdout-04"],
+      "question": "Where did sample collection take place?",
+      "expected": "answer",
+      "expectedAnswer": "East wing",
+      "supportingPassages": [{ "documentId": "holdout-04", "page": 6, "text": "Collection location: East wing." }],
+      "expectedPage": 6,
+      "category": "location_lookup"
+    },
+    {
+      "id": "heldout-accession",
+      "documentId": "holdout-05",
+      "documentIds": ["holdout-05"],
+      "question": "What accession code is listed?",
+      "expected": "answer",
+      "expectedAnswer": "QL-217",
+      "supportingPassages": [{ "documentId": "holdout-05", "page": 5, "text": "Accession code: QL-217." }],
+      "expectedPage": 5,
+      "category": "identifier_lookup"
+    },
+    {
+      "id": "heldout-conflict",
+      "documentId": "holdout-06a",
+      "documentIds": ["holdout-06a", "holdout-06b"],
+      "question": "What SampleDrug dose is recorded across both fictional records?",
+      "expected": "conflict",
+      "expectedAnswer": null,
+      "supportingPassages": [
+        { "documentId": "holdout-06a", "page": 2, "text": "Fictional medication list entry: SampleDrug 250 mg once daily." },
+        { "documentId": "holdout-06b", "page": 9, "text": "Fictional medication list entry: SampleDrug 500 mg once daily." }
+      ],
+      "expectedPage": 2,
+      "category": "conflicting_information"
+    }
+  ]
+}
