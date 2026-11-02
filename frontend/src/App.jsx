@@ -8,28 +8,14 @@ import {
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from "recharts";
+import { T } from "./theme.js";
+import DocumentIntelligence from "./documentIntelligence/DocumentIntelligence.jsx";
 
 /* ---------------------------------------------------------------
    DESIGN TOKENS
    Palette: cool clinical paper + deep teal ink, warm clay accent for
    human/guidance moments, semantic urgency ramp for triage.
 ----------------------------------------------------------------*/
-const T = {
-  paper: "#F1F4F1",
-  paperRaised: "#FFFFFF",
-  ink: "#122622",
-  inkSoft: "#4B5C58",
-  line: "#DCE3DE",
-  teal: "#1F6F63",
-  tealDeep: "#123832",
-  clay: "#C97D45",
-  clayDeep: "#8C5225",
-  sage: "#4C8A6A",     // self-care
-  blue: "#3E7CB1",     // routine
-  amber: "#C98A2B",    // urgent
-  red: "#B9382A",      // emergency
-};
-
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap');`;
 const API_BASE = import.meta.env.VITE_API_BASE || (
   import.meta.env.DEV ? "http://localhost:4000" : "https://medpath-api-yxav.onrender.com"
@@ -1964,6 +1950,9 @@ function ReportsPage({ authToken, onReportsChanged }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const fileInputRef = useRef(null);
+  const updateReport = useCallback((updatedReport) => {
+    setReports((current) => current.map((report) => report.id === updatedReport.id ? { ...report, ...updatedReport } : report));
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -2143,6 +2132,7 @@ function ReportsPage({ authToken, onReportsChanged }) {
 
       {error && <div role="alert" style={{ color: T.red, fontSize: 13, marginBottom: 14 }}>{error}</div>}
       {notice && <div role="status" style={{ color: T.sage, fontSize: 13, marginBottom: 14 }}>{notice}</div>}
+      <DocumentIntelligence reports={reports} authToken={authToken} onReportUpdate={updateReport} />
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
         <h2 style={{ margin: 0, color: T.ink, fontSize: 18 }}>Recent uploads</h2>
         <span style={{ color: T.inkSoft, fontSize: 12.5 }}>{reports.length} of 20</span>
