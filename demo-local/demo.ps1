@@ -1,4 +1,4 @@
-<#
+﻿<#
  MedPath AI - CS Demo Day edition: safe local launcher.
  Uses ONLY the Docker container medpath-demo-db (127.0.0.1:55432, database medpath_demo).
  It never connects to the PostgreSQL service on port 5432 and never reads repository .env files.
@@ -12,8 +12,9 @@
    api        verify, then start Express on 127.0.0.1:4100 with the demo database
    ai         verify, then start FastAPI on 127.0.0.1:8100
    frontend   start Vite on 127.0.0.1:5174 pointed at the demo API
+   validate   with ai + api running: auth -> upload -> OCR -> embeddings -> pgvector -> ownership (no Gemini); add MEDPATH_DEMO_KEEP=1 to keep the data
 #>
-param([Parameter(Mandatory = $true, Position = 0)][ValidateSet('init', 'verify', 'migrate', 'test-db', 'api', 'ai', 'frontend')][string]$Command)
+param([Parameter(Mandatory = $true, Position = 0)][ValidateSet('init', 'verify', 'migrate', 'test-db', 'api', 'ai', 'frontend', 'validate')][string]$Command)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -138,8 +139,21 @@ switch ($Command) {
         $env:DATABASE_URL = $values['DATABASE_URL']
         $env:AI_SERVICE_TOKEN = $values['AI_SERVICE_TOKEN']
         $env:ANTHROPIC_API_KEY = ''
+        $env:GEMINI_API_KEY = ''
+        $env:GROQ_API_KEY = ''
+        $env:Path = "C:\Program Files\Tesseract-OCR;$env:Path"
+        $venvPython = Join-Path $env:USERPROFILE '.medpath-demo\venv\Scripts\python.exe'
+        $py = if (Test-Path $venvPython) { $venvPython } else { 'python' }
         Push-Location (Join-Path $repo 'backend-scaffold\backend\ai-service')
-        try { python -m uvicorn main:app --host 127.0.0.1 --port 8100 } finally { Pop-Location }
+        try { & $py -m uvicorn main:app --host 127.0.0.1 --port 8100 } finally { Pop-Location }
+    }
+    'validate' {
+        Confirm-DemoDatabase
+        $env:Path = "C:\Program Files\Tesseract-OCR;$env:Path"
+        $venvPython = Join-Path $env:USERPROFILE '.medpath-demo\venv\Scripts\python.exe'
+        if (Test-Path $venvPython) { $env:MEDPATH_DEMO_PYTHON = $venvPython }
+        $extra = if ($env:MEDPATH_DEMO_KEEP -eq '1') { @('--keep') } else { @() }
+        Invoke-GuardedNode (@((Join-Path $PSScriptRoot 'validate-step2.mjs')) + $extra)
     }
     'frontend' {
         $env:VITE_API_BASE = 'http://127.0.0.1:4100'
@@ -147,3 +161,4 @@ switch ($Command) {
         try { npx vite --host 127.0.0.1 --port 5174 --strictPort } finally { Pop-Location }
     }
 }
+

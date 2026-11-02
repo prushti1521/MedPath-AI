@@ -135,4 +135,6 @@ app.use((err, req, res, next) => {
 
 const port = process.env.PORT || 4000;
 await initDb();
-app.listen(port, () => console.log(`API listening on port ${port}`));
+// HOST is optional; when unset the server binds as before (all interfaces).
+const host = process.env.HOST || undefined;
+app.listen(port, host, () => console.log(`API listening on ${host || "all interfaces"}:${port}`));

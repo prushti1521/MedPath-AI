@@ -69,6 +69,7 @@ export function applyDemoEnvironment() {
     throw new Error("Refusing to start: AI_SERVICE_URL must be a loopback address.");
   }
   process.env.MEDPATH_DEMO_ACTIVE = "1";
+  process.env.HOST = "127.0.0.1";
 }
 
 try {
