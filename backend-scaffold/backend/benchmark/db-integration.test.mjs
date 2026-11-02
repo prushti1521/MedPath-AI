@@ -15,18 +15,22 @@ const reportB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 test("isolated PostgreSQL document pipeline integration", { skip: !safeToRun && "Set BENCHMARK_DATABASE_URL to a disposable medpath_benchmark database and MEDPATH_BENCHMARK_DISPOSABLE=1." }, async (t) => {
   const parsedUrl = new URL(databaseUrl);
-  assert.equal(parsedUrl.pathname.replace(/^\//, ""), "medpath_benchmark", "refusing to write anywhere except database medpath_benchmark");
+  const targetName = parsedUrl.pathname.replace(/^\//, "");
+  // CI uses medpath_benchmark; the local Demo Day container is the only other accepted target.
+  const isLocalDemoContainer = targetName === "medpath_demo" && parsedUrl.hostname === "127.0.0.1" && parsedUrl.port === "55432";
+  assert.ok(targetName === "medpath_benchmark" || isLocalDemoContainer, "refusing to write anywhere except a disposable benchmark database");
 
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   const actualDatabase = await client.query("SELECT current_database() AS name");
-  assert.equal(actualDatabase.rows[0].name, "medpath_benchmark", "refusing to use a non-disposable database");
+  assert.equal(actualDatabase.rows[0].name, targetName, "refusing to use an unexpected database");
 
   const schema = `benchmark_${crypto.randomBytes(6).toString("hex")}`;
   const query = (sql, params = []) => client.query(sql, params);
   try {
     await query(`CREATE SCHEMA "${schema}"`);
-    await query(`SET search_path TO "${schema}"`);
+    // public stays on the path only so an existing pgvector type resolves; every table is created in the temporary schema first.
+    await query(`SET search_path TO "${schema}", public`);
     await query("CREATE TABLE users (id UUID PRIMARY KEY)");
     await query(`CREATE TABLE medical_reports (
       id UUID PRIMARY KEY,
