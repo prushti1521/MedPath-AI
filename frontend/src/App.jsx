@@ -3,13 +3,14 @@ import {
   Home, Stethoscope, UserCircle, Activity, CalendarCheck, MapPin,
   MessageCircleQuestion, AlertTriangle, Phone, ChevronRight, ChevronLeft,
   Check, X, Plus, Trash2, Upload, Download, Search, Star, Clock, ShieldAlert,
-  HeartPulse, Sparkles, Send, Menu, LogOut, FileText, Pill as PillIcon
+  HeartPulse, Sparkles, Send, Menu, LogOut, FileText, BarChart3, Pill as PillIcon
 } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from "recharts";
 import { T } from "./theme.js";
 import DocumentIntelligence from "./documentIntelligence/DocumentIntelligence.jsx";
+import EvaluationPage from "./evaluation/EvaluationPage.jsx";
 
 /* ---------------------------------------------------------------
    DESIGN TOKENS
@@ -2209,6 +2210,7 @@ const NAV = [
   { key: "meds", label: "Medications", icon: PillIcon },
   { key: "ask", label: "Ask AI", icon: MessageCircleQuestion },
   { key: "reports", label: "Reports", icon: FileText },
+  { key: "evaluation", label: "Evaluation", icon: BarChart3 },
   { key: "profile", label: "Profile", icon: UserCircle },
 ];
 const MOBILE_NAV_KEYS = ["home", "symptom", "timeline", "appointments", "profile"];
@@ -2448,6 +2450,7 @@ export default function App() {
     meds: <MedicationsPage authToken={authToken} />,
     ask: <AskAI />,
     reports: <ReportsPage authToken={authToken} onReportsChanged={loadDashboard} />,
+    evaluation: <EvaluationPage />,
   };
 
   return (

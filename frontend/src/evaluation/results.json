@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "dataset": {
+    "title": "MedPath AI fictional document intelligence benchmark",
+    "version": 1,
+    "sha256": "1d6ae2bd4e76e594d81e4912e51da26ed5105a9c548a72232ecb8b1d1056f44c",
+    "documentCount": 30,
+    "questionCount": 90,
+    "formatCounts": {
+      "text_pdf": 20,
+      "scanned_pdf": 10
+    },
+    "layoutCounts": {
+      "narrative": 10,
+      "table": 10,
+      "two-column": 10
+    },
+    "categoryCounts": {
+      "exact_numerical_extraction": 30,
+      "missing_information": 30,
+      "difficult_retrieval": 28,
+      "conflicting_information": 2
+    },
+    "safety": "All documents, records, values, names, and scenarios are synthetic and not for clinical use."
+  },
+  "evaluatedAt": "2026-11-02T05:30:34.840Z",
+  "environment": {
+    "node": "v22.19.0",
+    "retrievalImplementation": "Production BM25 from node-api/src/documents/retrieval.js",
+    "chunkingImplementation": "Production chunkPages from node-api/src/documents/chunker.js",
+    "retrievalParameters": {
+      "topK": 5,
+      "maxChunkCharacters": 600,
+      "mode": "lexical-only"
+    }
+  },
+  "modes": {
+    "deterministic": "executed",
+    "databaseIntegration": "run separately with npm run test:benchmark and BENCHMARK_DATABASE_URL pointing to a disposable database",
+    "scannedOcr": "partial",
+    "embeddings": "not_run",
+    "pgvector": "unavailable",
+    "geminiBaselineWithoutContext": "not_run",
+    "geminiWithDocumentRag": "not_run"
+  },
+  "metrics": {
+    "ocrFieldAccuracy": {
+      "correct": 0,
+      "reason": "Tesseract is required for scanned PDF fixtures.",
+      "status": "unavailable",
+      "total": 0,
+      "value": null
+    },
+    "textLayerFieldAccuracy": {
+      "correct": 20,
+      "status": "measured",
+      "total": 20,
+      "value": 1
+    },
+    "lexicalRecallAt5": {
+      "status": "measured",
+      "value": 0.5333333333333333,
+      "hits": 32,
+      "total": 60,
+      "byCategory": {
+        "exact_numerical_extraction": {
+          "hits": 30,
+          "total": 30,
+          "recallAt5": 1
+        },
+        "difficult_retrieval": {
+          "hits": 0,
+          "total": 28,
+          "recallAt5": 0
+        },
+        "conflicting_information": {
+          "hits": 2,
+          "total": 2,
+          "recallAt5": 1
+        }
+      }
+    },
+    "semanticRecallAt5": {
+      "status": "unavailable",
+      "value": null,
+      "reason": "pgvector extension is not installed in the available PostgreSQL environment."
+    },
+    "answerCorrectness": {
+      "status": "not_evaluated",
+      "value": null,
+      "reason": "Live Gemini evaluation was not run."
+    },
+    "citationSupportRate": {
+      "status": "not_evaluated",
+      "value": null,
+      "reason": "No live model citations were generated for this benchmark run."
+    },
+    "appropriateAbstentionRate": {
+      "status": "not_evaluated",
+      "value": null,
+      "reason": "Live Gemini evaluation was not run."
+    },
+    "endToEndSuccessRate": {
+      "status": "not_evaluated",
+      "value": null,
+      "reason": "The OCR, embedding, Gemini, and disposable database services were not run as one benchmark workflow."
+    },
+    "responseLatencyMs": {
+      "status": "not_evaluated",
+      "median": null,
+      "p95": null,
+      "reason": "No live model response was generated."
+    },
+    "lexicalRetrievalLatencyMs": {
+      "status": "measured",
+      "median": 0.20080000000000098,
+      "p95": 0.6199000000000012,
+      "unit": "ms",
+      "samples": 60
+    },
+    "baselineComparison": {
+      "status": "not_run",
+      "value": null,
+      "reason": "Gemini API access was not used."
+    }
+  }
+}

@@ -7,7 +7,11 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "migrate": "node scripts/migrate.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:benchmark": "node --test ../benchmark/metrics.test.mjs ../benchmark/db-integration.test.mjs",
+    "benchmark:documents": "node ../benchmark/run.mjs",
+    "benchmark:gemini": "node ../benchmark/evaluate-gemini.mjs --live-gemini",
+    "test:benchmark-db": "node --test ../benchmark/db-integration.test.mjs"
   },
   "dependencies": {
     "express": "^4.19.2",

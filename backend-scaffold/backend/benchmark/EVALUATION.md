@@ -1,0 +1,137 @@
+# MedPath AI document benchmark
+
+## Summary
+
+This report records the reproducible synthetic benchmark run at `2026-11-02T05:30:34.840Z`. It contains no real patient information.
+
+| Result | Measurement |
+|---|---:|
+| Synthetic documents / labeled questions | 30 / 90 |
+| Text PDFs / scanned PDFs in dataset | 20 / 10 |
+| Layouts | narrative 10, table 10, two-column 10 |
+| Text-layer numeric-field extraction | 20/20 (100%; text PDFs only) |
+| Scanned OCR field extraction | Unavailable: Tesseract is not installed |
+| Lexical BM25 Recall@5 | 32/60 (53.3%) |
+| Semantic Recall@5 | Unavailable: pgvector is not installed |
+| Gemini answer correctness / citation support / abstention | Not evaluated |
+| End-to-end workflow success / model response latency | Not evaluated |
+| In-process lexical retrieval latency, median / p95 | 0.2008 ms / 0.6199 ms |
+| Disposable PostgreSQL integration | Passed; lexical path only |
+
+Recall@5 by answerable question category:
+
+| Category | Hits / cases | Recall@5 |
+|---|---:|---:|
+| Exact numerical extraction | 30/30 | 100% |
+| Difficult retrieval | 0/28 | 0% |
+| Conflicting information | 2/2 | 100% |
+
+The difficult-retrieval failure is intentional evidence of a current lexical-search limitation, not a result to hide: repeated distractor terms outrank the labeled footer passage. The aggregate Recall@5 is restricted to the 60 answerable questions. The 30 missing-information questions are excluded from retrieval recall and require a live model/system abstention evaluation.
+
+## Methodology and dataset
+
+`dataset.json` is generated deterministically by `generate-dataset.mjs`. It contains 30 invented, page-aware documents and 90 labeled questions (three per document). It includes 20 text-layer PDFs and 10 scanned-PDF definitions, three page layouts, exact numerical fields, missing blood-type requests, footer evidence with deliberately repeated distractor terms, and two conflicting-dose cases. Each label names its expected outcome, support text and source page. The dataset SHA-256 is `1d6ae2bd4e76e594d81e4912e51da26ed5105a9c548a72232ecb8b1d1056f44c`.
+
+The PDF fixtures are generated on demand by `fixtures.py`; no binary fixtures or private uploads are required. The unit tests verify the text-PDF and scanned-PDF fixture formats, and pass text PDFs through the production `extract_document` implementation.
+
+## Evaluation modes and definitions
+
+- **Text-layer field accuracy:** a gold numeric sentence must occur exactly after case/whitespace normalization in the text returned by production PDF extraction. All 20 text-PDF fixtures were evaluated. This is not scanned OCR accuracy.
+- **Scanned OCR field accuracy:** the same exact-field check on a rendered scanned-PDF fixture. One representative scan was attempted; the production extractor returned HTTP-style status 503 because Tesseract is missing. This metric is unavailable, not zero.
+- **Lexical Recall@5:** for each answerable label, rank passages with the production `bm25Rank` over passages made with the production `chunkPages`. A hit requires at least one of the first five passages to contain a labeled support passage from the expected document and page. This deterministic in-process run does not exercise SQL, embeddings, Gemini, or the end-to-end API.
+- **Semantic Recall@5:** not run. The available PostgreSQL instance has no pgvector extension and no live embedding service/model was available.
+- **Answer correctness:** intended live-run score is the labeled exact answer/outcome (including conflict status and abstention status). No model answers were generated.
+- **Citation support:** intended live-run score requires each returned citation's document, page, and quoted text to match the labeled evidence. No model citations were generated.
+- **Appropriate abstention:** intended live-run score is the proportion of labeled missing-information questions that receive `not_found`. No live model evaluation was run.
+- **Unsupported-claim proxy in the optional Gemini runner:** an answerable response that does not contain its labeled synthetic gold answer, or a non-abstention for an unanswerable question. This is a closed-world gold-mismatch proxy, not human factuality annotation.
+- **End-to-end success:** not evaluated. It requires the complete OCR, indexing, retrieval, generation, and citation workflow to execute on every labeled case.
+- **Lexical retrieval latency:** in-process BM25 ranking time for the 60 answerable questions; excludes SQL, chunk generation, model calls, network time, and user-perceived page latency. The median and p95 are descriptive local measurements, not service performance claims.
+- **Model response latency:** not evaluated; no live Gemini request was made.
+
+Deterministic unit tests, real disposable-database integration tests, text-layer extraction tests, scanned OCR, and live Gemini evaluation are separate runs and are not combined into one score.
+
+## Test environment and current pipeline
+
+- Node.js `v22.19.0`; Python `3.13.7`; PostgreSQL `18.4`.
+- Frontend React Router `7.18.2`, Vite `8.3.5`, Vitest `5.0.5`; backend Express `4.22.2`, pg `8.22.0`, zod `3.25.76`.
+- Python environment: FastAPI `0.118.0`, pypdf `6.21.3`, pypdfium2 `5.14.0`, Pillow `12.1.0`, pytesseract `0.3.13`, httpx `0.28.1`, pytest `9.1.1`, Anthropic SDK `0.120.0`. `sentence-transformers` is not installed. These are the tested environment versions; the service's pinned dependency list remains in `ai-service/requirements.txt`.
+- OCR path: the existing Python extractor reads embedded PDF text; scanned pages are rendered with PyPDFium and passed to Tesseract. Embedded-text extraction ran; scanned extraction is blocked by the missing Tesseract executable.
+- Indexing path: Express calls the protected Python extraction service, chunks extracted pages with the production splitter, then creates document chunks. The P5 deterministic retrieval measurement consumes the same chunker and BM25 code.
+- Lexical path: in-memory BM25. The optional PostgreSQL path adds vector similarity and reciprocal-rank fusion only when pgvector and embeddings are available.
+- Gemini grounded-answer path: the existing document Q&A route uses retrieved passages and validates source IDs and exact quotes against them. It was not invoked by this benchmark.
+- The model-only-vs-RAG Gemini runner is implemented but not run: no `GEMINI_API_KEY` is configured in the benchmark environment. The runner requires an explicit command and evaluates up to 180 arms (90 baseline plus 90 RAG); missing-evidence RAG cases abstain without a generation call, so the actual request count can be lower.
+- pgvector and sentence-transformers are unavailable locally. Live embeddings, semantic retrieval, and the optional pgvector SQL were not tested.
+
+## Real database integration
+
+The disposable PostgreSQL integration test ran successfully against a fresh PostgreSQL 18.4 database named `medpath_benchmark`. It exercised the additive report-column migrations, idempotent `document_chunks` schema, real chunk writes, lexical SQL retrieval, user/report ownership predicates, a concurrent atomic processing claim, and the report-delete foreign-key cascade. The extension-create probe confirmed pgvector unavailable, so no vector operators or semantic retrieval results are claimed. The test removes its random schema; the temporary server and database cluster used for this run were stopped and deleted.
+
+No configured application database or patient records were used.
+
+## Dependency security review
+
+- `react-router-dom` and `react-router` were installed at `7.18.1`, within advisory GHSA-qwww-vcr4-c8h2's affected range `>=7.12.0 <7.18.2`. The app source does not import React Router APIs, and the advisory specifically affects unstable RSC code paths. The minimal patched 7.x release `7.18.2` is now locked.
+- The full npm audit also found dev-tool findings in Vite `8.1.5` and its `nanoid` / `source-map-js` dependencies. A non-force `npm audit fix` updated the lockfile within the existing Vite 8 range to Vite `8.3.5`, `nanoid` `3.3.20`, and `source-map-js` `1.2.2`.
+- Both `npm audit --omit=dev` and `npm audit` report zero vulnerabilities after these changes.
+
+Advisories: [GHSA-qwww-vcr4-c8h2](https://github.com/advisories/GHSA-qwww-vcr4-c8h2), [GHSA-2v37-7h3g-55p8](https://github.com/advisories/GHSA-2v37-7h3g-55p8), [GHSA-68fv-2mgg-jv7q](https://github.com/advisories/GHSA-68fv-2mgg-jv7q), [GHSA-698v-4r3x-3vcv](https://github.com/advisories/GHSA-698v-4r3x-3vcv), [GHSA-r825-w8mm-5pxw](https://github.com/advisories/GHSA-r825-w8mm-5pxw), [GHSA-587h-7wmj-h5pm](https://github.com/advisories/GHSA-587h-7wmj-h5pm), [GHSA-9jrq-w75r-8gcw](https://github.com/advisories/GHSA-9jrq-w75r-8gcw), and [GHSA-rq7h-c2jc-7f22](https://github.com/advisories/GHSA-rq7h-c2jc-7f22).
+
+## Reproduction
+
+From the repository root in PowerShell:
+
+```powershell
+Set-Location .\backend-scaffold\backend
+node .\benchmark\generate-dataset.mjs
+
+Set-Location .\node-api
+npm run benchmark:documents
+npm test
+npm run test:benchmark
+
+Set-Location ..\ai-service
+$env:PYTHONDONTWRITEBYTECODE = "1"
+python -m pytest -q tests
+
+Set-Location ..\..\..\frontend
+npm test
+npm run build
+npm audit --omit=dev
+npm audit
+```
+
+`npm run benchmark:documents` writes the measured result to `backend/benchmark/results.json` and `frontend/src/evaluation/results.json`. The benchmark is deterministic except for the recorded evaluation timestamp and measured local latency.
+
+### Disposable PostgreSQL test
+
+Run only against a fresh database named `medpath_benchmark`, never the application or production database. The test refuses any other database name and cleans up its unique schema:
+
+```powershell
+$env:BENCHMARK_DATABASE_URL = "postgresql://USER:PASSWORD@HOST:PORT/medpath_benchmark"
+$env:MEDPATH_BENCHMARK_DISPOSABLE = "1"
+Set-Location .\backend-scaffold\backend\node-api
+npm run test:benchmark
+Remove-Item Env:\BENCHMARK_DATABASE_URL
+Remove-Item Env:\MEDPATH_BENCHMARK_DISPOSABLE
+```
+
+Without these explicit disposable-database settings, the DB integration test is skipped while deterministic metric tests still run.
+
+### Optional live Gemini comparison
+
+The command is intentionally separate because it uses the configured Gemini API and may consume quota. Set `GEMINI_API_KEY` and, if desired, `GEMINI_MODEL` in the environment or the existing Node API `.env`, then run:
+
+```powershell
+Set-Location .\backend-scaffold\backend\node-api
+npm run benchmark:gemini
+```
+
+The runner uses the same model, temperature, output token limit, and questions for both arms. It records baseline correctness/abstention, RAG correctness/abstention, gold-supported citation rate, the explicitly labeled unsupported-claim proxy, and latency. It does not silently substitute mocked output for live results.
+
+## Limitations and next evaluation work
+
+1. Improve BM25 query/passage ranking for the 28 difficult footer questions, then rerun the same hash-versioned set; retain the current score as a baseline rather than editing old results.
+2. Install Tesseract in an isolated AI-service test environment and measure exact scanned-field accuracy across the 10 scanned fixtures.
+3. Make the pgvector extension and 384-dimensional embedding model available in a disposable database/service, then compare lexical and semantic Recall@5 on the same labels.
+4. Run the model-only and RAG Gemini arms with a recorded model version and human-review a sample for correctness and unsupported claims.
+5. Add a complete end-to-end run only after OCR, embeddings, database, and Gemini all operate together; report latency and workflow success separately from in-process retrieval.
