@@ -48,6 +48,15 @@ test("extractDocument maps service failures to safe messages", async () => {
   await assert.rejects(run(async () => jsonResponse(200, { nope: true })), /unexpected response/);
 });
 
+test("extractDocument turns service timeouts into an actionable error", async () => {
+  const timeout = new Error("internal timeout");
+  timeout.name = "TimeoutError";
+  await assert.rejects(
+    extractDocument({ buffer: Buffer.from("x"), filename: "a.pdf" }, opts(async () => { throw timeout; })),
+    /processing timed out/
+  );
+});
+
 function makeProcessorDeps({ claimRows, extract, afterExtract }) {
   const calls = [];
   return {

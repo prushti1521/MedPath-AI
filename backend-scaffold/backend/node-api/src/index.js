@@ -108,7 +108,8 @@ app.get("/db-health", async (req, res) => {
     await pool.query("SELECT 1");
     res.json({ status: "ok", db: "connected" });
   } catch (err) {
-    res.status(503).json({ status: "error", db: "disconnected", error: err.message });
+    console.error("Database health check failed:", err.code || "unknown database error");
+    res.status(503).json({ status: "error", db: "disconnected", error: "Database unavailable." });
   }
 });
 

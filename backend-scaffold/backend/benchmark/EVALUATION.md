@@ -63,6 +63,20 @@ The PDF fixtures are generated on demand by `fixtures.py`; no binary fixtures or
 
 Deterministic unit tests, real disposable-database integration tests, text-layer extraction tests, scanned OCR, and live Gemini evaluation are separate runs and are not combined into one score.
 
+### P7 live validation commands
+
+The production OCR extractor can be measured against the generated synthetic text and scanned PDFs with:
+
+```powershell
+python .\backend-scaffold\backend\benchmark\evaluate_ocr.py --require-scanned
+```
+
+The strict option requires the real Tesseract executable, successful extraction of the scanned fixture, and zero labeled field failures. It exits nonzero instead of treating a missing executable as a pass. Install Python requirements from `backend-scaffold/backend/ai-service`; install native Tesseract separately. Platform setup and the current P7 status are in [DEPLOYMENT_READINESS.md](../../../DEPLOYMENT_READINESS.md).
+
+For a short, credential-dependent integration smoke through authenticated report upload/status/question/delete APIs, see `npm run benchmark:gemini-smoke` in `backend-scaffold/backend/node-api`. It requires an explicitly acknowledged disposable local database, a synthetic-account bearer token, Gemini configuration, and the OCR service. The command is not part of CI and was not run for this report. For the full 90-question Gemini baseline/RAG experiment use `npm run benchmark:gemini`; that command makes 180 provider calls and may incur charges.
+
+CI's disposable pgvector job validates the 384-dimensional column and exact similarity SQL with deterministic test vectors. It does not evaluate the production embedding model or claim a vector index is configured. The CI workflow and deployment triggers are described in [the P7 readiness report](../../../DEPLOYMENT_READINESS.md).
+
 ## Test environment and current pipeline
 
 - Node.js `v22.19.0`; Python `3.13.7`; PostgreSQL `18.4`.

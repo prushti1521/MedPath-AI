@@ -11,18 +11,19 @@
     "test:benchmark": "node --test ../benchmark/metrics.test.mjs ../benchmark/db-integration.test.mjs",
     "benchmark:documents": "node ../benchmark/run.mjs",
     "benchmark:gemini": "node ../benchmark/evaluate-gemini.mjs --live-gemini",
+    "benchmark:gemini-smoke": "node ../benchmark/smoke-gemini-api.mjs",
     "test:benchmark-db": "node --test ../benchmark/db-integration.test.mjs"
   },
   "dependencies": {
-    "express": "^4.19.2",
-    "pg": "^8.12.0",
-    "bcrypt": "^5.1.1",
-    "jsonwebtoken": "^9.0.2",
+    "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
-    "helmet": "^7.1.0",
-    "express-rate-limit": "^7.4.0",
     "dotenv": "^16.4.5",
-    "zod": "^3.23.8",
-    "multer": "^1.4.5-lts.1"
+    "express": "^4.22.3",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "pg": "^8.12.0",
+    "zod": "^4.6.7"
   }
 }

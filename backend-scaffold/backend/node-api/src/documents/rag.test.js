@@ -155,3 +155,20 @@ test("gemini client: no key, fallback model on 429, and failures", async () => {
   await assert.rejects(generateJson({ system: "s", user: "u" }, { apiKey: "k", models: ["m1"], fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({}) }) }), { status: 400 });
   await assert.rejects(generateJson({ system: "s", user: "u" }, { apiKey: "k", models: ["m1"], fetchImpl: async () => { throw new Error("net"); } }), /unreachable/);
 });
+
+test("gemini client reports a timeout without exposing transport details", async () => {
+  const timeout = new Error("internal timeout");
+  timeout.name = "TimeoutError";
+  await assert.rejects(
+    generateJson({ system: "s", user: "u" }, {
+      apiKey: "k",
+      models: ["m1"],
+      fetchImpl: async () => { throw timeout; },
+    }),
+    (error) => {
+      assert.equal(error.message, "Gemini timed out.");
+      assert.equal(error.retryable, true);
+      return true;
+    }
+  );
+});

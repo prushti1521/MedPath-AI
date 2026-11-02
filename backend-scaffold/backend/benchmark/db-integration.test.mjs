@@ -70,9 +70,20 @@ test("isolated PostgreSQL document pipeline integration", { skip: !safeToRun && 
       assert.ok(cols.rows.some((row) => row.column_name === column), `additive migration did not add ${column}`);
     }
 
-    const pages = [{ page_number: 1, method: "text-layer", text: "Fictional marker value: 6.1 units." }];
-    await indexReportChunks({ reportId: reportA, userId: ownerA, pages, filename: "fictional-a.pdf" }, { query });
-    await indexReportChunks({ reportId: reportB, userId: ownerB, pages: [{ ...pages[0], text: "Fictional marker value: 99.9 units." }], filename: "fictional-b.pdf" }, { query });
+    const pages = [
+      { page_number: 1, method: "text-layer", text: "Fictional marker value: 6.1 units." },
+      { page_number: 2, method: "text-layer", text: "Fictional follow-up interval: 14 days." },
+    ];
+    const vectorFor = (index) => Array.from({ length: 384 }, (_, dimension) => Number(dimension === index));
+    const deterministicEmbed = async (texts) => texts.map((_, index) => vectorFor(index));
+    await indexReportChunks(
+      { reportId: reportA, userId: ownerA, pages, filename: "fictional-a.pdf" },
+      { query, embed: deterministicEmbed }
+    );
+    await indexReportChunks(
+      { reportId: reportB, userId: ownerB, pages: [{ ...pages[0], text: "Fictional marker value: 99.9 units." }], filename: "fictional-b.pdf" },
+      { query, embed: deterministicEmbed }
+    );
     const retrieved = await retrieveChunks(
       { userId: ownerA, reportIds: [reportA, reportB], question: "What is the fictional marker value?", k: 5 },
       { query, vectorEnabled: false }
@@ -82,17 +93,48 @@ test("isolated PostgreSQL document pipeline integration", { skip: !safeToRun && 
     assert.ok(retrieved.chunks.every((chunk) => chunk.report_id === reportA));
     assert.equal(retrieved.chunks[0].page_number, 1);
 
+    if (process.env.MEDPATH_REQUIRE_PGVECTOR === "1") {
+      assert.equal(schemaResult.vectorEnabled, true, "CI requires the pgvector extension and vector schema");
+    }
+
     if (schemaResult.vectorEnabled) {
-      await t.test("pgvector query is owner-scoped and returns semantic candidates", async () => {
-        const vec = new Array(384).fill(0.01);
-        const vectorValue = `[${vec.join(",")}]`;
-        await query("UPDATE document_chunks SET embedding = $3::vector WHERE report_id = $1 AND user_id = $2", [reportA, ownerA, vectorValue]);
+      await t.test("384-dimensional pgvector schema and owner-scoped similarity retrieval", async () => {
+        const vectorColumn = await query(
+          `SELECT a.atttypmod AS dimensions, format_type(a.atttypid, a.atttypmod) AS type
+           FROM pg_attribute a
+           WHERE a.attrelid = 'document_chunks'::regclass AND a.attname = 'embedding' AND NOT a.attisdropped`
+        );
+        assert.equal(vectorColumn.rows[0].dimensions, 384);
+        assert.equal(vectorColumn.rows[0].type, "vector(384)");
+        const extension = await query("SELECT extversion FROM pg_extension WHERE extname = 'vector'");
+        assert.equal(extension.rowCount, 1);
+
+        await query(
+          `UPDATE document_chunks SET embedding = $3::vector
+           WHERE report_id = $1 AND user_id = $2 AND chunk_index = $4`,
+          [reportA, ownerA, `[${vectorFor(0).join(",")}]`, 0]
+        );
+        await query(
+          `UPDATE document_chunks SET embedding = $3::vector
+           WHERE report_id = $1 AND user_id = $2 AND chunk_index = $4`,
+          [reportA, ownerA, `[${vectorFor(1).join(",")}]`, 1]
+        );
+        const nearest = await query(
+          `SELECT page_number FROM document_chunks
+           WHERE user_id = $1 AND report_id = ANY($2::uuid[]) AND embedding IS NOT NULL
+           ORDER BY embedding <=> $3::vector LIMIT 2`,
+          [ownerA, [reportA, reportB], `[${vectorFor(1).join(",")}]`]
+        );
+        assert.equal(nearest.rows[0].page_number, 2, "cosine distance should rank the matching vector first");
+
         const semantic = await retrieveChunks(
           { userId: ownerA, reportIds: [reportA, reportB], question: "marker", k: 5 },
-          { query, vectorEnabled: true, embedQuery: async () => vec }
+          { query, vectorEnabled: true, embedQuery: async () => vectorFor(1) }
         );
-        assert.ok(["hybrid", "lexical"].includes(semantic.mode));
+        assert.equal(semantic.mode, "hybrid");
         assert.ok(semantic.chunks.every((chunk) => chunk.report_id === reportA));
+        assert.ok(semantic.chunks.some((chunk) => chunk.page_number === 2));
+        t.diagnostic(`pgvector ${extension.rows[0].extversion}; vector(384) cosine query passed. No approximate vector index is configured; this validates exact similarity ordering.`);
       });
     } else t.diagnostic("pgvector extension unavailable; vector SQL was not run.");
 

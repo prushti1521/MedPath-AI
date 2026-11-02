@@ -97,6 +97,19 @@ The six-question sanity set is post-change, small, and not preregistered or blin
 - The benchmark replay presents captured retrieval outputs and dataset labels, not captured LLM answers. Missing-information replay is a gold expected abstention, not measured live-model behavior.
 - No benchmark figures represent diagnosis quality, treatment safety, or patient outcomes.
 
+## 7.1 P7 live verification status (2026-11-02)
+
+The CI workflow now defines separate Node API, deterministic benchmark, frontend tests/build, Python, disposable pgvector PostgreSQL, security-audit, and Docker jobs. Feature branches run CI, while the production CD workflow remains unchanged and restricted to `main`. The P7 workflow configuration has not yet been executed by GitHub Actions, so those newly configured jobs are **pending**, not passed.
+
+- **Local tests:** Node API 69/69; benchmark unit 7/7 with its PostgreSQL test skipped; Python 18 passed/1 skipped; frontend 23/23; frontend production build passed. Backend and frontend `npm audit` both reported zero vulnerabilities.
+- **OCR:** text-layer extraction measured 20/20 on the synthetic fixtures. The existing local environment lacks the Tesseract executable; the strict live synthetic OCR command is `python .\backend-scaffold\backend\benchmark\evaluate_ocr.py --require-scanned` and failed closed as intended, with scanned OCR marked unavailable. Installation instructions are in [DEPLOYMENT_READINESS.md](./DEPLOYMENT_READINESS.md).
+- **Gemini/API workflow:** not run during P7; no API key or smoke token was available in the process environment. The opt-in `npm run benchmark:gemini-smoke` command uses only the authenticated local Express API, a synthetic demo account, and temporary generated PDFs. It requires an explicitly acknowledged disposable database and local OCR service; its live API calls may incur charges.
+- **Semantic retrieval:** not verified in the local environment because Docker/`psql` and pgvector are unavailable. The new CI database job requires pgvector and checks the `vector(384)` schema, exact cosine similarity, hybrid path, and ownership filter using deterministic vectors. This does not verify a live embedding model and does not claim approximate-index performance.
+- **Full workflow latency:** not measured in P7. The Gemini smoke command reports extraction/indexing time, request wall time, server-reported ask latency, and full synthetic workflow wall time when actually run. These figures must be recorded from a real run before being presented.
+- **Security audits:** CI now runs full npm audits for the backend and frontend; local audits after the P7 updates each reported zero vulnerabilities. The backend now uses patched Express, bcrypt, Multer 2, and Zod releases; the P7 CI audit has not yet run.
+
+See [P7 deployment readiness](./DEPLOYMENT_READINESS.md) for runtime variables (names only), service prerequisites, test commands, and the demo reliability checklist. The replay remains the offline fallback and must continue to be labeled as a captured lexical retrieval/gold-label replay, never live AI output.
+
 ## 8. Demo setup instructions
 
 Use the existing project and existing local configuration. Do not replace `.env` files, point the app at production patient data, or deploy this branch.

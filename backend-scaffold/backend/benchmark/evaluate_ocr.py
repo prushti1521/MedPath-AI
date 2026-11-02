@@ -77,9 +77,19 @@ def evaluate() -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="print machine-readable result")
+    parser.add_argument(
+        "--require-scanned",
+        action="store_true",
+        help="fail unless the real Tesseract scanned-PDF field is measured correctly",
+    )
     args = parser.parse_args()
     result = evaluate()
     if args.json:
         print(json.dumps(result, sort_keys=True))
     else:
         print(json.dumps(result, indent=2))
+    if args.require_scanned:
+        scanned = result["scannedOcrFieldAccuracy"]
+        if scanned["status"] != "measured" or scanned["correct"] != scanned["total"] or result["failures"]:
+            print("Required scanned OCR validation did not pass.", file=sys.stderr)
+            sys.exit(1)
