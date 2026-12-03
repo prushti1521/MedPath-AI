@@ -1,8 +1,9 @@
 # MedPath AI Demo Day — final local validation
 
-**Validation date:** December 2, 2026
+**Validation date:** December 3, 2026
 **Branch:** `feature/medpath-ai-document-intelligence`
 **Starting revision:** `b542d820274a0890fccf3452641001a574390efb`
+**Previously committed Demo Day baseline:** `50f88b77d2b1e7eb86cc1d08fed92cff3e1088b0`
 **Scope:** Isolated local Demo Day environment only. No Render, Vercel, production APIs, or remote databases were accessed or changed during this validation. No deployment, push, or merge occurred.
 
 ## Executive status
@@ -11,7 +12,7 @@ The local application is running at **http://127.0.0.1:5174/**, backed by the is
 
 The unchanged 30-document, 90-question retrieval benchmark reproduces 32/60 baseline BM25, 60/60 optimized BM25, 32/60 semantic-only, and 60/60 weighted hybrid Recall@5. These are synthetic retrieval measurements, not clinical or model-answer accuracy claims.
 
-The dedicated local presentation account is prepared and contains four synthetic reports, including the OCR report. Its four chunks have real 384-dimensional embeddings. Gemini is still unconfigured; no live Gemini calls were made. The approved live smoke test is prepared but must wait until the key is securely entered outside the repository.
+The dedicated local presentation account is prepared and contains four synthetic reports, including the OCR report. Its four chunks have real 384-dimensional embeddings. The four approved live Gemini scenarios passed using the free-tier project and an API key stored only in the protected external local configuration. The actual frontend also returned the expected supported answer with its exact source quotation.
 
 ## Isolation and service status
 
@@ -118,10 +119,11 @@ The real frontend, Express API, FastAPI service, and isolated PostgreSQL databas
 - Dashboard, profile, existing navigation, Reports, Evaluation, and Demo Day pages rendered. Evaluation displayed its loading state and then the measured results.
 - A text PDF upload and a scanned PDF upload in disposable test accounts both completed processing. Extracted page text was visible; the scanned report showed its OCR-derived value. Both temporary test reports were deleted.
 - The prepared presentation account remains separate and contains four completed reports: one supported text report, one follow-up, one intentionally conflicting draft, and one scanned report. Local database checks found **4 chunks, 4 embedded chunks, and 384 dimensions for all four**. The report texts include the synthetic-data banner.
+- After Gemini was configured, the actual frontend document-Q&A flow selected `01_supported_lab_report.pdf`, asked the supported question, and displayed “The fictional demo marker result recorded is 6.4 units.” It cited page 1 and displayed the exact quotation “Fictional demo marker result: 6.4 units.” The browser resource timing for that one frontend request was **31,359 ms**; treat it as a single observed end-to-end UI measurement, not a representative latency estimate.
 - Two disposable browser QA accounts remain empty after cleanup (**0 reports and 0 chunks**); only the four prepared reports remain in the presentation account.
 - Report ownership probes returned 404 for another user attempting status, extracted text, download, delete, or document-question access; unauthenticated access returned 401. Invalid question input returned 400.
 - The disposable PostgreSQL/pgvector integration test passed 2/2.
-- With Gemini unconfigured, a document question returned HTTP 503 with the visible message “The AI answer service is unavailable. Please try again shortly.” Uploads still extracted and indexed documents, but automated summaries were unavailable.
+- Before Gemini was configured, a document question returned HTTP 503 with the visible message “The AI answer service is unavailable. Please try again shortly.” After configuration, live document Q&A passed through the real frontend and Express API.
 - Demo Day’s interactive replay displayed supported, missing, and conflicting evidence from the labeled benchmark. It explicitly identifies itself as a gold-label replay with no answer-generation call; it is not a live Gemini answer or citation validation.
 
 During one repeated-validation browser upload, status polling logged transient HTTP 429 responses before the report reached “Ready for questions.” A later reload produced no 429 responses. The limiting route was not captured, so no root cause or general rate-limit fix is claimed. Avoid high-rate repeated validation immediately before the presentation.
@@ -141,11 +143,22 @@ The frontend build emitted existing bundler notices for `lucide-react` `"use cli
 
 ## Gemini readiness and security
 
-`GEMINI_API_KEY` is currently blank in the external local configuration. No Gemini request was made, so answer correctness, citation quotation accuracy, abstention quality, end-to-end Gemini success, and model response latency are **not evaluated**.
+Google Cloud Console was accessible after 2-Step Verification was enabled. The existing project appeared in AI Studio as **Free tier** with “Set up billing” still offered; no billing account, paid trial, or subscription was enabled. The project already had the Gemini API enabled and the signed-in user had Owner and API Keys Admin roles. AI Studio's API-keys page continued to report “Failed to list API keys: permission denied.” The specific AI Studio failure cause remains unresolved.
 
-The API defaults to `gemini-3.8-flash` and falls back once to `gemini-3.5-flash-lite` for retryable provider errors. `GEMINI_OCR_MODEL` is optional. The local `api-gemini` launcher verifies the isolated database and enables Gemini for Express only; FastAPI is explicitly given an empty key, and Vite does not receive it. Secure key-entry and the exact bounded smoke-test commands are documented in [`demo-local/README.md`](./demo-local/README.md). The smoke test reuses the four prepared reports and checks supported, missing, conflicting, and scanned evidence without deleting them.
+Using the supported Google Cloud Credentials UI instead, a Gemini-only authorization key was created in the existing free-tier project, bound to a dedicated service account with no project roles. The key was copied locally without printing it, stored in `%USERPROFILE%\.medpath-demo\demo.env` outside the repository, and the file ACL was hardened to disable inheritance and allow Full Control only to the current user, SYSTEM, and Administrators. The clipboard was overwritten after transfer. No secret is recorded in this report or repository.
 
-The Gemini key must be configured outside the repository at `%USERPROFILE%\.medpath-demo\demo.env`. The current file is external and access is limited to the current Windows user, SYSTEM, and Administrators; the documented entry procedure disables inherited ACL entries. Do not paste a key into chat or a command-line argument.
+The configured model is `gemini-3.8-flash`, with `gemini-3.5-flash-lite` as the existing retryable-error fallback; `GEMINI_OCR_MODEL` remains optional. `.\demo-local\demo.ps1 api-gemini` verified the isolated database and restarted only Express with Gemini enabled. FastAPI was explicitly given an empty Gemini key, and Vite did not receive it.
+
+The bounded live smoke test reused the four prepared fictional reports and passed all checks:
+
+| Scenario | Result | Citations | Server latency | Request wall latency |
+|---|---|---:|---:|---:|
+| Supported evidence | `answered`; required 6.4-unit passage cited | 1 | 7,865 ms | 7,879 ms |
+| Missing information | `not_found`; no unsupported citation | 0 | 3,675 ms | 3,694 ms |
+| Conflicting evidence | `conflicting`; citations covered both reports and both expected passages | 2 | 3,317 ms | 3,334 ms |
+| Scanned report | `answered`; required OCR-derived 7.2-unit passage cited | 1 | 6,054 ms | 6,071 ms |
+
+Smoke-test assertions verified citation report ownership, valid page numbers, quotations present in the returned source context, required exact evidence passages, zero citations for missing evidence, and citations from both reports for the conflict. Total smoke workflow wall time was **21,239.6 ms**. The four responses are a small synthetic demonstration, not a clinical accuracy or broad reliability claim.
 
 ## Demonstration assets and account
 
@@ -186,4 +199,4 @@ To shut down only verified Demo Day services while preserving the database volum
 5. Open Evaluation and distinguish baseline BM25, optimized BM25, semantic, and hybrid retrieval metrics.
 6. Open Demo Day and identify the benchmark replay as gold-labeled evidence replay, not live model output.
 
-This sequence keeps the presentation account's four reports intact and avoids duplicate uploads. A live Gemini answer should be added only after the approved key has been securely configured and the bounded smoke test passes. Never use real patient information.
+This sequence keeps the presentation account's four reports intact and avoids duplicate uploads. The live supported-evidence Q&A is now verified; use it only if the local service is healthy and allow up to the observed 31-second frontend roundtrip. Never use real patient information.
