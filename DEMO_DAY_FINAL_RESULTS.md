@@ -184,6 +184,12 @@ From the repository root in PowerShell:
 
 Open **http://127.0.0.1:5174/** and use the dedicated synthetic account. `start-all` reuses verified running services, validates the real 384-dimensional FastAPI embedding, Express database health/CORS, and frontend health.
 
+To enable approved live Gemini Q&A after `start-all`, run this additional command. It restarts only Express; the frontend, FastAPI service, and isolated database remain running:
+
+```powershell
+.\demo-local\demo.ps1 api-gemini
+```
+
 To shut down only verified Demo Day services while preserving the database volume:
 
 ```powershell
