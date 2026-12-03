@@ -134,6 +134,16 @@ test("unauthenticated requests are rejected", async () => {
   assert.equal((await call("/")).status, 401);
 });
 
+test("unsupported report uploads return an actionable error without storing the file", async () => {
+  reset();
+  const form = new FormData();
+  form.append("file", new Blob(["synthetic invalid upload"], { type: "text/markdown" }), "notes.md");
+  const response = await call("/upload", ALICE, { method: "POST", body: form });
+  assert.equal(response.status, 415);
+  assert.deepEqual(await response.json(), { error: "Upload a PDF, JPEG, PNG, or WebP report." });
+  assert.equal(rows.length, 2);
+});
+
 test("listing never includes other users' reports", async () => {
   reset();
   assert.equal((await (await call("/", BOB)).json()).reports.length, 0);

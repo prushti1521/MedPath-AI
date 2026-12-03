@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chunkPages } from "./chunker.js";
-import { bm25Rank, fuseRankings, retrieveChunks } from "./retrieval.js";
+import { bm25Rank, fuseRankings, lexicalWeightForTopK, retrieveChunks } from "./retrieval.js";
 import { answerFromChunks, buildPrompt, validateModelAnswer, parseModelJson, sanitize } from "./qa.js";
 import { indexReportChunks } from "./indexer.js";
+import { embedTexts } from "./embeddings.js";
 import { generateJson } from "./gemini.js";
 import { resetDocumentSchemaCache } from "./schema.js";
 
@@ -31,6 +32,78 @@ test("BM25 ranks relevant chunks and drops unrelated ones", () => {
 
 test("rank fusion rewards agreement between lists", () => {
   assert.equal(fuseRankings([["a", "b"], ["b", "c"]])[0], "b");
+});
+
+test("hybrid rank fusion preserves lexical top-k against one semantic rank bonus", () => {
+  const lexical = ["exact-match", "lexical-2", "lexical-3", "lexical-4", "lexical-5", "semantic-only"];
+  const semantic = ["semantic-only", "lexical-4"];
+  const topK = 5;
+  const fused = fuseRankings([lexical, semantic], {
+    weights: [lexicalWeightForTopK(topK), 1],
+  });
+  assert.deepEqual(fused.slice(0, topK).sort(), lexical.slice(0, topK).sort());
+  assert.equal(fuseRankings([[], semantic], { weights: [lexicalWeightForTopK(topK), 1] })[0], "semantic-only");
+});
+
+test("embedding batches retry transient failures with bounded backoff", async () => {
+  const delays = [];
+  let calls = 0;
+  const vectors = await embedTexts(["a", "b"], {
+    token: "internal-test-token",
+    fetchImpl: async (_url, request) => {
+      calls++;
+      assert.equal(JSON.parse(request.body).texts.length, 2);
+      if (calls === 1) return { ok: false, status: 503, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ dimension: 384, embeddings: [new Array(384).fill(0.1), new Array(384).fill(0.2)] }) };
+    },
+    sleep: async (delay) => delays.push(delay),
+  });
+  assert.equal(vectors.length, 2);
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [250]);
+});
+
+test("embedding batches retry network failures but do not retry permanent HTTP errors", async () => {
+  let networkCalls = 0;
+  const delays = [];
+  const vectors = await embedTexts(["a"], {
+    token: "internal-test-token",
+    fetchImpl: async () => {
+      networkCalls++;
+      if (networkCalls < 3) throw new TypeError("private transport detail");
+      return { ok: true, status: 200, json: async () => ({ dimension: 384, embeddings: [new Array(384).fill(0)] }) };
+    },
+    sleep: async (delay) => delays.push(delay),
+  });
+  assert.equal(vectors.length, 1);
+  assert.equal(networkCalls, 3);
+  assert.deepEqual(delays, [250, 500]);
+
+  let permanentCalls = 0;
+  await assert.rejects(embedTexts(["a"], {
+    token: "internal-test-token",
+    fetchImpl: async () => {
+      permanentCalls++;
+      return { ok: false, status: 401, json: async () => ({}) };
+    },
+    sleep: async () => assert.fail("permanent HTTP errors must not be retried"),
+  }), (error) => error.status === 401 && error.retryable === false && error.attempts === 1);
+  assert.equal(permanentCalls, 1);
+});
+
+test("embedding requests are split below the AI-service batch limit", async () => {
+  const sizes = [];
+  const vectors = await embedTexts(["a", "b", "c", "d", "e"], {
+    token: "internal-test-token",
+    batchSize: 2,
+    fetchImpl: async (_url, request) => {
+      const { texts } = JSON.parse(request.body);
+      sizes.push(texts.length);
+      return { ok: true, status: 200, json: async () => ({ dimension: 384, embeddings: texts.map(() => new Array(384).fill(0)) }) };
+    },
+  });
+  assert.deepEqual(sizes, [2, 2, 1]);
+  assert.equal(vectors.length, 5);
 });
 
 test("retrieval is scoped to user and falls back to lexical when embeddings fail", async () => {
@@ -133,7 +206,44 @@ test("indexer replaces chunks for the owner and degrades without embeddings", as
     { reportId: "r1", userId: "u1", filename: "doc.pdf", pages: [{ page_number: 1, text: "Hello\nWorld", method: "text-layer" }] },
     { query, embed: async () => { throw new Error("down"); }, logger: { warn() {} } }
   );
-  assert.deepEqual(out, { chunkCount: 1, embedded: false });
+  assert.deepEqual(out, {
+    chunkCount: 1,
+    embedded: false,
+    embeddedChunkCount: 0,
+    embeddingStatus: "degraded",
+    vectorEnabled: true,
+    embeddingAttempts: 1,
+    embeddingHttpStatus: null,
+    failedEmbeddingBatch: null,
+  });
+});
+
+test("indexer rejects incomplete embedding batches and keeps complete lexical chunks", async () => {
+  resetDocumentSchemaCache();
+  const calls = [];
+  const warnings = [];
+  const query = async (sql, params) => { calls.push({ sql, params }); return { rows: [] }; };
+  const out = await indexReportChunks(
+    { reportId: "r1", userId: "u1", filename: "doc.pdf", pages: [{ page_number: 1, text: "One\nTwo\nThree", method: "text-layer" }] },
+    {
+      query,
+      embed: async () => [],
+      logger: { warn: (...args) => warnings.push(args) },
+    }
+  );
+  assert.equal(out.embeddingStatus, "degraded");
+  assert.equal(out.chunkCount, 1);
+  assert.equal(out.embeddedChunkCount, 0);
+  assert.equal(calls.filter(({ sql }) => /INSERT INTO document_chunks/.test(sql)).length, 1);
+  assert.equal(warnings.length, 1);
+  assert.deepEqual(warnings[0][1], {
+    reportId: "r1",
+    totalChunks: 1,
+    status: null,
+    attempts: 1,
+    batch: null,
+  });
+  resetDocumentSchemaCache();
   const del = calls.find((c) => /DELETE FROM document_chunks/.test(c.sql));
   assert.deepEqual(del.params, ["r1", "u1"]);
   const ins = calls.find((c) => /INSERT INTO document_chunks/.test(c.sql));

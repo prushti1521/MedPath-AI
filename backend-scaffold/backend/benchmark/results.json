@@ -23,21 +23,28 @@
     },
     "safety": "All documents, records, values, names, and scenarios are synthetic and not for clinical use."
   },
-  "evaluatedAt": "2026-11-02T06:22:56.537Z",
+  "evaluatedAt": "2026-12-03T00:59:31.785Z",
   "environment": {
     "node": "v22.19.0",
     "retrievalImplementation": "Production BM25 from node-api/src/documents/retrieval.js",
     "chunkingImplementation": "Production chunkPages from node-api/src/documents/chunker.js",
+    "documentRetrievalSourceSha256": "e8a18876ab017ed8c9cc82bc28b63e4e874b1127e9467e9c3d802af0a73033c9",
+    "modeEvaluatedAt": {
+      "lexical": "2026-12-03T00:59:31.785Z",
+      "semantic": "2026-12-03T00:59:24.712Z",
+      "hybrid": "2026-12-03T00:59:24.712Z"
+    },
     "retrievalParameters": {
       "topK": 5,
       "maxChunkCharacters": 600,
-      "mode": "lexical-only",
-      "repeatedLinePenalty": "unique non-empty normalized lines / total non-empty lines"
+      "mode": "lexical-only refreshed; compatible semantic and hybrid results preserved",
+      "repeatedLinePenalty": "unique non-empty normalized lines / total non-empty lines",
+      "hybridFusion": "weighted reciprocal-rank fusion; lexical weight 71, semantic weight 1"
     }
   },
   "showcaseReplay": {
     "sourceDatasetSha256": "1d6ae2bd4e76e594d81e4912e51da26ed5105a9c548a72232ecb8b1d1056f44c",
-    "capturedAt": "2026-11-02T06:22:53.968Z",
+    "capturedAt": "2026-12-03T00:59:31.815Z",
     "mode": "production BM25 lexical top-five replay; no answer-generation call",
     "cases": [
       {
@@ -206,20 +213,20 @@
   },
   "modes": {
     "deterministic": "executed",
-    "databaseIntegration": "run separately with npm run test:benchmark and BENCHMARK_DATABASE_URL pointing to a disposable database",
-    "scannedOcr": "partial",
-    "embeddings": "not_run",
-    "pgvector": "unavailable",
+    "databaseIntegration": "not_run by the lexical-only runner; use the guarded local database integration workflow",
+    "scannedOcr": "measured",
+    "embeddings": "Actual local all-MiniLM-L6-v2; 384 dimensions; 510 corpus chunks and 60 answerable queries embedded for mode comparison.",
+    "pgvector": "Verified separately through the guarded live upload validator and PostgreSQL/pgvector integration test.",
     "geminiBaselineWithoutContext": "not_run",
     "geminiWithDocumentRag": "not_run"
   },
   "metrics": {
     "ocrFieldAccuracy": {
-      "correct": 0,
-      "reason": "Tesseract is required for scanned PDF fixtures.",
-      "status": "unavailable",
-      "total": 0,
-      "value": null
+      "correct": 1,
+      "reason": null,
+      "status": "measured",
+      "total": 1,
+      "value": 1
     },
     "textLayerFieldAccuracy": {
       "correct": 20,
@@ -288,9 +295,52 @@
       }
     },
     "semanticRecallAt5": {
-      "status": "unavailable",
-      "value": null,
-      "reason": "pgvector extension is not installed in the available PostgreSQL environment."
+      "status": "measured",
+      "value": 0.5333333333333333,
+      "hits": 32,
+      "total": 60,
+      "byCategory": {
+        "exact_numerical_extraction": {
+          "hits": 30,
+          "total": 30,
+          "recallAt5": 1
+        },
+        "difficult_retrieval": {
+          "hits": 0,
+          "total": 28,
+          "recallAt5": 0
+        },
+        "conflicting_information": {
+          "hits": 2,
+          "total": 2,
+          "recallAt5": 1
+        }
+      },
+      "measurement": "Actual local all-MiniLM-L6-v2 384-dimensional embeddings; source-defined chunks; in-memory cosine ranking."
+    },
+    "hybridRecallAt5": {
+      "status": "measured",
+      "value": 1,
+      "hits": 60,
+      "total": 60,
+      "byCategory": {
+        "exact_numerical_extraction": {
+          "hits": 30,
+          "total": 30,
+          "recallAt5": 1
+        },
+        "difficult_retrieval": {
+          "hits": 28,
+          "total": 28,
+          "recallAt5": 1
+        },
+        "conflicting_information": {
+          "hits": 2,
+          "total": 2,
+          "recallAt5": 1
+        }
+      },
+      "measurement": "Weighted reciprocal-rank fusion of production optimized BM25 and top-10 cosine ranking over the same actual local embeddings."
     },
     "answerCorrectness": {
       "status": "not_evaluated",
@@ -320,17 +370,33 @@
     },
     "lexicalRetrievalLatencyMs": {
       "status": "measured",
-      "median": 0.20080000000000098,
-      "p95": 0.422300000000007,
+      "median": 0.19839999999999947,
+      "p95": 0.3872999999999962,
       "unit": "ms",
       "samples": 60
     },
     "lexicalRetrievalBaselineLatencyMs": {
       "status": "measured",
-      "median": 0.1963000000000008,
-      "p95": 0.48930000000000007,
+      "median": 0.16159999999999997,
+      "p95": 0.36070000000000135,
       "unit": "ms",
       "samples": 60
+    },
+    "semanticRetrievalLatencyMs": {
+      "status": "measured",
+      "median": 0.061899999999695865,
+      "p95": 0.18770000000040454,
+      "unit": "ms",
+      "samples": 60,
+      "measurement": "Ranking only; query and corpus embeddings precomputed."
+    },
+    "hybridRetrievalLatencyMs": {
+      "status": "measured",
+      "median": 0.3146000000006097,
+      "p95": 0.619699999999284,
+      "unit": "ms",
+      "samples": 60,
+      "measurement": "BM25, cosine ranking, and fusion only; query and corpus embeddings precomputed."
     },
     "baselineComparison": {
       "status": "not_run",

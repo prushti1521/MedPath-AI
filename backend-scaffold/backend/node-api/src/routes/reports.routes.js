@@ -67,9 +67,21 @@ const upload = multer({
   limits: { fileSize: REPORT_UPLOAD_LIMIT },
   fileFilter(_req, file, callback) {
     if (REPORT_MIME_TYPES.has(file.mimetype)) return callback(null, true);
-    callback(new Error("Upload a PDF, JPEG, PNG, or WebP report."));
+    const error = new Error("Upload a PDF, JPEG, PNG, or WebP report.");
+    error.code = "UNSUPPORTED_REPORT_FILE_TYPE";
+    callback(error);
   },
 });
+
+function handleReportUploadError(error, _req, res, next) {
+  if (error?.code === "UNSUPPORTED_REPORT_FILE_TYPE") {
+    return res.status(415).json({ error: error.message });
+  }
+  if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({ error: "The file must be 10 MB or smaller." });
+  }
+  next(error);
+}
 
 async function extractReportSummary(file, reportType) {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -123,7 +135,7 @@ router.get("/", async (req, res) => {
   await ensureOriginalNameColumn();
   const result = await query(
     `SELECT id, file_url, original_name, report_type, extracted_summary, uploaded_at,
-            processing_status, processing_error, page_count
+            processing_status, processing_error, page_count, extraction_warnings
      FROM medical_reports
      WHERE user_id = $1
      ORDER BY uploaded_at DESC
@@ -146,7 +158,7 @@ router.post("/", async (req, res) => {
   res.status(201).json({ report: inserted.rows[0] });
 });
 
-router.post("/upload", upload.single("file"), async (req, res) => {
+router.post("/upload", upload.single("file"), handleReportUploadError, async (req, res) => {
   await ensureOriginalNameColumn();
   if (!req.file) return res.status(400).json({ error: "File upload is required." });
   const { reportType, category } = req.body;

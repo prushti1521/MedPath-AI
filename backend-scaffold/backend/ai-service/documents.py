@@ -66,22 +66,26 @@ def _extract_pdf(data: bytes) -> tuple[list[dict], list[str]]:
 
     pdfium_doc = None
     pages: list[dict] = []
-    for index in range(min(page_total, MAX_PAGES)):
-        try:
-            layer_text = (reader.pages[index].extract_text() or "").strip()
-        except Exception:
-            layer_text = ""
-        if len(layer_text) >= MIN_TEXT_LAYER_CHARS:
-            pages.append({"page_number": index + 1, "text": layer_text, "method": "text-layer", "confidence": None})
-            continue
-        try:
-            if pdfium_doc is None:
-                pdfium_doc = pypdfium2.PdfDocument(data)
-            image = pdfium_doc[index].render(scale=RENDER_SCALE).to_pil().convert("RGB")
-        except Exception as exc:
-            raise DocumentError(f"Page {index + 1} could not be rendered for OCR.") from exc
-        text, confidence = _ocr(image)
-        pages.append({"page_number": index + 1, "text": text, "method": "ocr", "confidence": confidence})
+    try:
+        for index in range(min(page_total, MAX_PAGES)):
+            try:
+                layer_text = (reader.pages[index].extract_text() or "").strip()
+            except Exception:
+                layer_text = ""
+            if len(layer_text) >= MIN_TEXT_LAYER_CHARS:
+                pages.append({"page_number": index + 1, "text": layer_text, "method": "text-layer", "confidence": None})
+                continue
+            try:
+                if pdfium_doc is None:
+                    pdfium_doc = pypdfium2.PdfDocument(data)
+                image = pdfium_doc[index].render(scale=RENDER_SCALE).to_pil().convert("RGB")
+            except Exception as exc:
+                raise DocumentError(f"Page {index + 1} could not be rendered for OCR.") from exc
+            text, confidence = _ocr(image)
+            pages.append({"page_number": index + 1, "text": text, "method": "ocr", "confidence": confidence})
+    finally:
+        if pdfium_doc is not None:
+            pdfium_doc.close()
     return pages, warnings
 
 

@@ -62,6 +62,16 @@ describe("DocumentIntelligence", () => {
     expect(screen.queryByRole("button", { name: /Retry processing/ })).not.toBeInTheDocument();
   });
 
+  it("shows a clear warning when report text is ready but embeddings are incomplete", () => {
+    renderPanel([{
+      ...readyReport,
+      extraction_warnings: ["Semantic indexing is incomplete (0/4 chunks embedded). Lexical retrieval remains available."],
+    }]);
+    const reportStatus = screen.getByRole("region", { name: "Report processing status" });
+    expect(within(reportStatus).getByRole("status")).toHaveTextContent(/Semantic indexing is incomplete/);
+    expect(within(reportStatus).getByRole("status")).toHaveTextContent(/Lexical retrieval remains available/);
+  });
+
   it("polls while processing and updates the report; clears polling on unmount", async () => {
     vi.useFakeTimers();
     renderPanel([processingReport]);

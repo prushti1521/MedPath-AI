@@ -77,13 +77,13 @@ export default function EvaluationPage() {
       <div style={{ color: T.clayDeep, fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Technical evaluation</div>
       <h1 id="evaluation-title" style={{ margin: 0, color: T.ink, fontFamily: "Fraunces, serif", fontSize: 30, fontWeight: 500 }}>AI evaluation dashboard</h1>
       <p style={{ color: T.inkSoft, fontSize: 14, lineHeight: 1.6, maxWidth: 760, margin: "8px 0 18px" }}>
-        Reproducible measurements on a versioned set of fictional documents. Unrun model, scanned-OCR, and vector evaluations are shown as such—not estimated.
+        Reproducible measurements on a versioned set of fictional documents. Unrun model-answer metrics are shown as such—not estimated.
       </p>
 
       <section aria-label="Benchmark dataset summary" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
         <SummaryCard label="Synthetic documents" value={results.dataset.documentCount} icon={FileCheck2} detail={`${results.dataset.formatCounts.text_pdf} text PDFs and ${results.dataset.formatCounts.scanned_pdf} scanned PDFs`} />
         <SummaryCard label="Labeled questions" value={results.dataset.questionCount} icon={FlaskConical} detail="Answerable, missing, difficult-retrieval, and conflicting evidence cases" />
-        <SummaryCard label="Retrieval mode" value="Lexical-only" icon={Database} detail="BM25. Semantic/pgvector retrieval is unavailable in this environment." />
+        <SummaryCard label="Retrieval mode" value="Lexical + vector" icon={Database} detail="BM25 and pgvector Recall@5 measured with local 384-dimensional embeddings." />
         <SummaryCard label="Last run" value={Number.isNaN(evaluatedAt.getTime()) ? "Unavailable" : evaluatedAt.toLocaleDateString()} icon={Gauge} detail={Number.isNaN(evaluatedAt.getTime()) ? "Evaluation date unavailable" : evaluatedAt.toLocaleString()} />
       </section>
 
@@ -98,7 +98,7 @@ export default function EvaluationPage() {
           label="Scanned OCR field accuracy"
           metric={scanned}
           icon={AlertCircle}
-          detail={scanned?.reason || "Scanned image OCR evaluation has not run."}
+          detail={scanned?.status === "measured" ? `${scanned.correct}/${scanned.total} scanned fields matched exactly.` : scanned?.reason || "Scanned image OCR evaluation has not run."}
         />
         <RateCard
           label="Lexical Recall@5 baseline"
@@ -116,7 +116,22 @@ export default function EvaluationPage() {
           reason={retrieval.status === "measured" ? `${retrieval.hits}/${retrieval.total} answerable labels had at least one evidence-containing passage among the top five.` : retrieval.reason}
           icon={SearchIcon}
         />
-        <MetricCard label="Semantic Recall@5" metric={results.metrics.semanticRecallAt5} icon={Database} detail={results.metrics.semanticRecallAt5.reason} />
+        <RateCard
+          label="Semantic Recall@5"
+          value={results.metrics.semanticRecallAt5.value}
+          total={results.metrics.semanticRecallAt5.total}
+          status={results.metrics.semanticRecallAt5.status}
+          reason={results.metrics.semanticRecallAt5.reason}
+          icon={Database}
+        />
+        <RateCard
+          label="Hybrid Recall@5"
+          value={results.metrics.hybridRecallAt5.value}
+          total={results.metrics.hybridRecallAt5.total}
+          status={results.metrics.hybridRecallAt5.status}
+          reason={results.metrics.hybridRecallAt5.reason}
+          icon={Database}
+        />
         <RateCard label="Answer correctness" value={null} total={null} status={results.metrics.answerCorrectness.status} reason={results.metrics.answerCorrectness.reason || "Live Gemini comparison not run."} icon={ShieldCheck} />
         <RateCard label="Citation support rate" value={null} total={null} status={results.metrics.citationSupportRate.status} reason={results.metrics.citationSupportRate.reason || "Live model citations have not been evaluated."} icon={ShieldCheck} />
         <RateCard label="Appropriate abstention" value={null} total={null} status={results.metrics.appropriateAbstentionRate.status} reason={results.metrics.appropriateAbstentionRate.reason || "Live Gemini comparison not run."} icon={AlertCircle} />
@@ -127,6 +142,14 @@ export default function EvaluationPage() {
           metric={{ status: retrievalLatency.status, displayValue: retrievalLatency.status === "measured" ? `${retrievalLatency.median.toFixed(2)} ms` : undefined }}
           icon={Gauge}
           detail={retrievalLatency.status === "measured" ? `Median · p95 ${formatLatency(retrievalLatency, "p95")} · ${retrievalLatency.samples} questions (in-process BM25 only)` : "Not evaluated"}
+        />
+        <MetricCard
+          label="Hybrid retrieval latency"
+          metric={{ status: results.metrics.hybridRetrievalLatencyMs.status, displayValue: results.metrics.hybridRetrievalLatencyMs.status === "measured" ? `${results.metrics.hybridRetrievalLatencyMs.median.toFixed(2)} ms` : undefined }}
+          icon={Gauge}
+          detail={results.metrics.hybridRetrievalLatencyMs.status === "measured"
+            ? `Median · p95 ${formatLatency(results.metrics.hybridRetrievalLatencyMs, "p95")} · ${results.metrics.hybridRetrievalLatencyMs.samples} questions; query embeddings precomputed`
+            : results.metrics.hybridRetrievalLatencyMs.reason}
         />
       </section>
 

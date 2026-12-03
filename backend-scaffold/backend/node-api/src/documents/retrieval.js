@@ -44,12 +44,20 @@ export function bm25Rank(chunks, question, { k1 = 1.5, b = 0.75, redundancyPenal
 }
 
 /** Reciprocal-rank fusion of several ranked id lists. */
-export function fuseRankings(lists, { k = 60 } = {}) {
+export function fuseRankings(lists, { k = 60, weights = [] } = {}) {
   const scores = new Map();
-  for (const list of lists) {
-    list.forEach((id, rank) => scores.set(id, (scores.get(id) || 0) + 1 / (k + rank + 1)));
+  for (const [listIndex, list] of lists.entries()) {
+    const weight = weights[listIndex] ?? 1;
+    list.forEach((id, rank) => scores.set(id, (scores.get(id) || 0) + weight / (k + rank + 1)));
   }
   return [...scores.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+}
+
+export function lexicalWeightForTopK(topK, rrfOffset = 60) {
+  const lastIncludedRank = rrfOffset + topK;
+  const firstExcludedRank = lastIncludedRank + 1;
+  // One semantic rank bonus cannot lift a document below the lexical top-k over its last item.
+  return Math.floor((lastIncludedRank * firstExcludedRank) / (rrfOffset + 1)) + 1;
 }
 
 /**
@@ -93,6 +101,8 @@ export async function retrieveChunks(
   }
 
   const lexicalScores = new Map(lexical.map((s) => [s.chunk.id, s.score]));
-  const chunks = fuseRankings(lists).slice(0, k).map((id) => ({ ...byId.get(id), score: lexicalScores.get(id) ?? null }));
+  const chunks = fuseRankings(lists, { weights: [lexicalWeightForTopK(k), 1] })
+    .slice(0, k)
+    .map((id) => ({ ...byId.get(id), score: lexicalScores.get(id) ?? null }));
   return { chunks, mode, candidateCount: byId.size };
 }

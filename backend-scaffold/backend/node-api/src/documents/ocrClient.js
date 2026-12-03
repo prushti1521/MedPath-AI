@@ -3,10 +3,13 @@ const MAX_PAGE_CHARS = 100000;
 const MAX_PAGES = 100;
 
 export class DocumentProcessingError extends Error {
-  constructor(message, { status } = {}) {
+  constructor(message, { status, retryable = false, attempts = 1, batch } = {}) {
     super(message);
     this.name = "DocumentProcessingError";
     this.status = status;
+    this.retryable = retryable;
+    this.attempts = attempts;
+    this.batch = batch;
   }
 }
 

@@ -75,11 +75,46 @@ function makeProcessorDeps({ claimRows, extract, afterExtract }) {
 test("processReport completes and stores pages scoped to the user", async () => {
   const d = makeProcessorDeps({ claimRows: [{ original_name: "a.pdf", file_data: Buffer.from("x") }], extract: async () => ({ pages: goodPayload.pages, warnings: ["w"] }) });
   const result = await processReport({ reportId: "r1", userId: "u1" }, d);
-  assert.deepEqual(result, { claimed: true, status: "completed", pageCount: 1 });
+  assert.deepEqual(result, {
+    claimed: true,
+    status: "completed",
+    pageCount: 1,
+    chunkCount: 0,
+    embeddedChunkCount: 0,
+    embeddingStatus: "not_applicable",
+  });
   const done = d.calls.at(-1);
   assert.match(done.sql, /processing_status = 'completed'/);
   assert.match(done.sql, /user_id = \$2/);
   assert.equal(done.params[1], "u1");
+});
+
+test("processReport exposes lexical-only completion when embeddings fail", async () => {
+  const d = makeProcessorDeps({
+    claimRows: [{ original_name: "a.pdf", file_data: Buffer.from("x") }],
+    extract: async () => ({ pages: goodPayload.pages, warnings: [] }),
+    afterExtract: async () => ({
+      chunkCount: 4,
+      embeddedChunkCount: 0,
+      embeddingStatus: "degraded",
+      vectorEnabled: true,
+      embeddingAttempts: 3,
+      embeddingHttpStatus: 503,
+    }),
+  });
+  const result = await processReport({ reportId: "r1", userId: "u1" }, d);
+  assert.deepEqual(result, {
+    claimed: true,
+    status: "completed",
+    pageCount: 1,
+    chunkCount: 4,
+    embeddedChunkCount: 0,
+    embeddingStatus: "degraded",
+  });
+  const done = d.calls.at(-1);
+  assert.deepEqual(JSON.parse(done.params[4]), [
+    "Semantic indexing is incomplete (0/4 chunks embedded after 3 attempts (HTTP 503)). Lexical retrieval remains available.",
+  ]);
 });
 
 test("processReport does nothing when the report is not owned or already processing", async () => {

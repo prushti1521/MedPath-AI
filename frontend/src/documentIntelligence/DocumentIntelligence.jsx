@@ -116,7 +116,14 @@ export default function DocumentIntelligence({ reports, authToken, onReportUpdat
       const updates = await Promise.all(current.map(async (report) => {
         try {
           const status = await fetchReportStatus(report.id, authToken);
-          return { ...report, processing_status: status.status, processing_error: status.error, processing_poll_error: "", page_count: status.pageCount };
+          return {
+            ...report,
+            processing_status: status.status,
+            processing_error: status.error,
+            processing_poll_error: "",
+            page_count: status.pageCount,
+            extraction_warnings: status.warnings || [],
+          };
         } catch (error) {
           return { ...report, processing_poll_error: error.message || "Unable to refresh processing status." };
         }
@@ -247,6 +254,9 @@ export default function DocumentIntelligence({ reports, authToken, onReportUpdat
                         <div style={{ color: T.ink, fontSize: 13, fontWeight: 600, overflowWrap: "anywhere" }}>{documentName(report)}</div>
                         <div style={{ color: T.inkSoft, fontSize: 11.5, marginTop: 4 }}>{report.uploaded_at ? new Date(report.uploaded_at).toLocaleDateString() : "Upload date unavailable"}</div>
                         {status === "failed" && report.processing_error && <div role="alert" style={{ color: T.red, fontSize: 12, marginTop: 4 }}>{report.processing_error}</div>}
+                        {status === "completed" && report.extraction_warnings?.map((warning) => (
+                          <div key={warning} role="status" style={{ color: T.clayDeep, fontSize: 12, marginTop: 4 }}>{warning}</div>
+                        ))}
                         {report.processing_poll_error && <div role="alert" style={{ color: T.red, fontSize: 12, marginTop: 4 }}>{report.processing_poll_error}</div>}
                       </div>
                       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>

@@ -9,12 +9,15 @@
    verify     check container identity, label, port binding and database identity
    migrate    verify, then apply the existing schema to medpath_demo (repeatable)
    test-db    verify, then run the real PostgreSQL/pgvector integration test
+   start-all  safely start or reuse Postgres, FastAPI, Express, and Vite
+   stop-all   safely stop only this demo's services and database container
    api        verify, then start Express on 127.0.0.1:4100 with the demo database
+   api-gemini verify, stop only the verified Express API, then start it with local Gemini settings
    ai         verify, then start FastAPI on 127.0.0.1:8100
    frontend   start Vite on 127.0.0.1:5174 pointed at the demo API
    validate   with ai + api running: auth -> upload -> OCR -> embeddings -> pgvector -> ownership (no Gemini); add MEDPATH_DEMO_KEEP=1 to keep the data
 #>
-param([Parameter(Mandatory = $true, Position = 0)][ValidateSet('init', 'verify', 'migrate', 'test-db', 'api', 'ai', 'frontend', 'validate')][string]$Command)
+param([Parameter(Mandatory = $true, Position = 0)][ValidateSet('init', 'verify', 'migrate', 'test-db', 'start-all', 'stop-all', 'api', 'api-gemini', 'ai', 'frontend', 'validate')][string]$Command)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -94,6 +97,153 @@ function Confirm-DemoDatabase {
     Write-Host ("{0,-42} PASS (database={1}, PostgreSQL {2}, system id matches container)" -f 'connection identity', $identity.database, $identity.server_version)
 }
 
+function Wait-DockerEngine {
+    $version = & docker info --format '{{.ServerVersion}}' 2>$null
+    if ($LASTEXITCODE -eq 0 -and $version) { return }
+
+    $desktop = 'C:\Program Files\Docker\Docker\Docker Desktop.exe'
+    if (-not (Test-Path $desktop)) { throw "Docker Engine is unavailable and Docker Desktop was not found." }
+    Write-Host "Docker Engine is unavailable; starting Docker Desktop..."
+    Start-Process -FilePath $desktop | Out-Null
+    $deadline = (Get-Date).AddMinutes(2)
+    do {
+        Start-Sleep -Seconds 3
+        $version = & docker info --format '{{.ServerVersion}}' 2>$null
+        if ($LASTEXITCODE -eq 0 -and $version) { return }
+    } while ((Get-Date) -lt $deadline)
+    throw "Docker Engine did not become ready within two minutes."
+}
+
+function Get-VerifiedDemoContainer {
+    $raw = & docker inspect $containerName 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $raw) {
+        throw "The existing $containerName container was not found. Refusing to create or replace the demo database."
+    }
+    $container = ($raw -join "`n" | ConvertFrom-Json)[0]
+    # Runtime NetworkSettings.Ports is empty while the verified container is stopped.
+    $binding = $container.HostConfig.PortBindings.'5432/tcp'
+    $checks = [ordered]@{
+        'label purpose=medpath-demo-disposable' = ($container.Config.Labels.purpose -eq 'medpath-demo-disposable')
+        'image pgvector/pgvector:pg16'         = ($container.Config.Image -eq 'pgvector/pgvector:pg16')
+        'published only on 127.0.0.1:55432'    = ($binding.Count -eq 1 -and $binding[0].HostIp -eq '127.0.0.1' -and $binding[0].HostPort -eq '55432')
+        'POSTGRES_DB=medpath_demo'             = ($container.Config.Env -contains 'POSTGRES_DB=medpath_demo')
+        'volume medpath_demo_pgdata'           = (@($container.Mounts | Where-Object { $_.Name -eq 'medpath_demo_pgdata' }).Count -eq 1)
+    }
+    $failed = @($checks.GetEnumerator() | Where-Object { -not $_.Value })
+    if ($failed.Count) { throw "Container identity checks failed; refusing to start or stop this database." }
+    $container
+}
+
+function Start-DemoDatabase {
+    Wait-DockerEngine
+    $container = Get-VerifiedDemoContainer
+    if ($container.State.Running -ne $true) {
+        Write-Host "Starting the existing isolated database container..."
+        & docker start $containerName | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not start the existing isolated database container." }
+    }
+    Assert-DemoContainer
+}
+
+function Get-PortProcess([int]$port) {
+    $listeners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
+    $processIds = @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($processIds.Count -gt 1) { throw "Multiple processes are listening on port ${port}; refusing to manage them." }
+    if ($processIds.Count -eq 0) { return $null }
+    Get-CimInstance Win32_Process -Filter "ProcessId = $($processIds[0])"
+}
+
+function Test-DemoServiceProcess([string]$service, $process) {
+    if (-not $process) { return $false }
+    $command = ([string]$process.CommandLine).Replace('/', '\')
+    $command = $command.ToLowerInvariant()
+    $root = $repo.ToLowerInvariant().Replace('/', '\')
+    switch ($service) {
+        'api' { return ($command.Contains($root) -and $command.Contains('demo-guard.mjs') -and $command.Contains('src\index.js')) }
+        'frontend' { return ($command.Contains($root) -and $command.Contains('vite.js') -and $command.Contains('--port 5174')) }
+        'ai' {
+            $python = (Join-Path $env:USERPROFILE '.medpath-demo\venv\Scripts\python.exe').ToLowerInvariant()
+            return ($command.Contains($python) -and $command.Contains('uvicorn main:app') -and $command.Contains('--port 8100'))
+        }
+    }
+    return $false
+}
+
+function Wait-ServiceHealth([string]$service, [string]$url, [int]$timeoutSeconds = 120) {
+    $deadline = (Get-Date).AddSeconds($timeoutSeconds)
+    $lastError = 'service did not respond'
+    do {
+        try {
+            $response = Invoke-RestMethod -Uri $url -TimeoutSec 5
+            if ($service -eq 'api' -and $response.status -eq 'ok' -and $response.db -eq 'connected') { return }
+            if ($service -eq 'ai' -and $response.status -eq 'ok') { return }
+            if ($service -eq 'frontend') { return }
+            $lastError = 'health endpoint returned an unexpected response'
+        } catch { $lastError = $_.Exception.Message }
+        Start-Sleep -Seconds 2
+    } while ((Get-Date) -lt $deadline)
+    throw "$service did not become healthy at $url within $timeoutSeconds seconds ($lastError)."
+}
+
+function Start-OrVerifyDemoService([string]$service, [int]$port, [string]$healthUrl) {
+    $process = Get-PortProcess $port
+    if ($process) {
+        if (-not (Test-DemoServiceProcess $service $process)) {
+            throw "Port ${port} is occupied by an unrelated process; it was not stopped."
+        }
+        Write-Host "$service already running on 127.0.0.1:${port}; reusing it."
+    } else {
+        $scriptPath = Join-Path $PSScriptRoot 'demo.ps1'
+        $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`" $service"
+        Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -WorkingDirectory $repo | Out-Null
+        Write-Host "Starting $service on 127.0.0.1:${port}..."
+    }
+    Wait-ServiceHealth $service $healthUrl
+    $process = Get-PortProcess $port
+    if (-not (Test-DemoServiceProcess $service $process)) {
+        throw "$service responded on port ${port}, but its process could not be verified as this Demo Day service."
+    }
+    Write-Host "$service health check PASS"
+}
+
+function Test-DemoAIIntegration {
+    $values = Read-DemoEnv
+    $response = Invoke-RestMethod -Uri 'http://127.0.0.1:8100/documents/embed' -Method Post `
+        -Headers @{ 'X-Internal-Token' = $values['AI_SERVICE_TOKEN'] } `
+        -ContentType 'application/json' -Body '{"texts":["Fictional Demo Day readiness check."]}' -TimeoutSec 120
+    if ($response.dimension -ne 384 -or $response.embeddings.Count -ne 1 -or $response.embeddings[0].Count -ne 384) {
+        throw "FastAPI internal authentication or 384-dimensional embedding validation failed."
+    }
+    Write-Host "FastAPI internal token and real 384-dimensional embedding PASS"
+}
+
+function Test-DemoCors {
+    $response = Invoke-WebRequest -Uri 'http://127.0.0.1:4100/auth/login' -Method Options -UseBasicParsing `
+        -Headers @{
+            Origin = 'http://127.0.0.1:5174'
+            'Access-Control-Request-Method' = 'POST'
+            'Access-Control-Request-Headers' = 'content-type'
+        } -TimeoutSec 10
+    if ($response.Headers['Access-Control-Allow-Origin'] -ne 'http://127.0.0.1:5174') {
+        throw "Express CORS does not allow the Demo Day frontend origin."
+    }
+    Write-Host "Express CORS for http://127.0.0.1:5174 PASS"
+}
+
+function Stop-DemoService([string]$service, [int]$port) {
+    $process = Get-PortProcess $port
+    if (-not $process) {
+        Write-Host "$service is not running on port ${port}."
+        return
+    }
+    if (-not (Test-DemoServiceProcess $service $process)) {
+        Write-Warning "Port ${port} belongs to an unrelated process; leaving it untouched."
+        return
+    }
+    Stop-Process -Id $process.ProcessId
+    Write-Host "Stopped $service (PID $($process.ProcessId))."
+}
+
 switch ($Command) {
     'init' {
         if (-not (Test-Path $passwordFile)) { throw "Missing $passwordFile. Create the isolated container first." }
@@ -127,10 +277,50 @@ switch ($Command) {
         Push-Location $nodeApi
         try { npm run test:benchmark-db; if ($LASTEXITCODE -ne 0) { throw "Database integration test failed." } } finally { Pop-Location }
     }
+    'start-all' {
+        Start-DemoDatabase
+        Confirm-DemoDatabase
+        Start-OrVerifyDemoService 'ai' 8100 'http://127.0.0.1:8100/health'
+        Test-DemoAIIntegration
+        Start-OrVerifyDemoService 'api' 4100 'http://127.0.0.1:4100/db-health'
+        Test-DemoCors
+        Start-OrVerifyDemoService 'frontend' 5174 'http://127.0.0.1:5174/'
+        Write-Host "`nDemo Day app ready: http://127.0.0.1:5174/"
+        Write-Host "API: http://127.0.0.1:4100/health | AI: http://127.0.0.1:8100/health | PostgreSQL: 127.0.0.1:55432"
+    }
+    'stop-all' {
+        Stop-DemoService 'frontend' 5174
+        Stop-DemoService 'api' 4100
+        Stop-DemoService 'ai' 8100
+        Wait-DockerEngine
+        $container = Get-VerifiedDemoContainer
+        if ($container.State.Running -eq $true) {
+            & docker stop $containerName | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not stop the verified demo database container." }
+            Write-Host "Stopped $containerName; its Docker volume was preserved."
+        } else {
+            Write-Host "$containerName is already stopped; its Docker volume was preserved."
+        }
+    }
     'api' {
         Confirm-DemoDatabase
         Push-Location $nodeApi
         try { Invoke-GuardedNode @('src/index.js') } finally { Pop-Location }
+    }
+    'api-gemini' {
+        Confirm-DemoDatabase
+        $values = Read-DemoEnv
+        if (-not $values['GEMINI_API_KEY']) { throw "GEMINI_API_KEY is not configured in $envFile." }
+        $previousGeminiFlag = $env:MEDPATH_DEMO_ALLOW_GEMINI
+        $env:MEDPATH_DEMO_ALLOW_GEMINI = '1'
+        try {
+            Stop-DemoService 'api' 4100
+            Start-OrVerifyDemoService 'api' 4100 'http://127.0.0.1:4100/db-health'
+            Test-DemoCors
+        } finally {
+            if ($null -eq $previousGeminiFlag) { Remove-Item Env:\MEDPATH_DEMO_ALLOW_GEMINI -ErrorAction SilentlyContinue }
+            else { $env:MEDPATH_DEMO_ALLOW_GEMINI = $previousGeminiFlag }
+        }
     }
     'ai' {
         Confirm-DemoDatabase
@@ -161,4 +351,3 @@ switch ($Command) {
         try { npx vite --host 127.0.0.1 --port 5174 --strictPort } finally { Pop-Location }
     }
 }
-
